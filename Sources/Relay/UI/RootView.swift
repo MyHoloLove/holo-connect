@@ -19,6 +19,7 @@ struct RootView: View {
                 }
         }
         .overlay(alignment: .bottom) { ToastOverlay() }
+        .background(LayoutProbe())
         .quickLookPreview($model.previewURL)
         .task { model.start() }
         .alert("Mirroring Stopped", isPresented: Binding(
@@ -335,4 +336,26 @@ struct TransferRow: View {
         case .install: return .orange
         }
     }
+}
+
+/// Diagnostics (`-layoutDebug YES`): logs window and content sizes to stderr.
+private struct LayoutProbe: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        guard UserDefaults.standard.bool(forKey: "layoutDebug") else { return view }
+        Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak view] _ in
+            guard let window = view?.window, let content = window.contentView else { return }
+            FileHandle.standardError.write(Data("LAYOUT window=\(window.frame.size) content=\(content.frame)\n".utf8))
+            func walk(_ v: NSView, _ depth: Int) {
+                if let scroll = v as? NSScrollView {
+                    let r = v.convert(v.bounds, to: nil)
+                    FileHandle.standardError.write(Data("LAYOUT scroll depth=\(depth) frameInWindow=\(r.integral) visibleOrigin=\(scroll.documentVisibleRect.origin) docHeight=\(scroll.documentView?.frame.height ?? -1) insets=\(scroll.contentInsets.top)\n".utf8))
+                }
+                for sub in v.subviews { walk(sub, depth + 1) }
+            }
+            walk(window.contentView?.superview ?? content, 0)
+        }
+        return view
+    }
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }

@@ -29,6 +29,9 @@ final class ContinuityCenter: NSObject {
     private(set) var contactBook = ContactBook()
     /// Talk on calls from the Mac (Bluetooth hands-free).
     let handsFree = HandsFreeLink()
+    /// Turning Bluetooth on, permission and pairing, for talking on calls from the Mac.
+    let bluetoothSetup = BluetoothSetup()
+    private(set) var phoneBluetoothAddress: String?
 
     // Preferences
     var clipboardEnabled = ContinuityCenter.flag("continuity.clipboard", true) {
@@ -61,6 +64,9 @@ final class ContinuityCenter: NSObject {
     @ObservationIgnored private var primed = false
     @ObservationIgnored private var lastMessageRefresh = Date.distantPast
 
+    /// macOS notifications only work for a real .app bundle (not `swift run`).
+    private static let canUseNotifications = Bundle.main.bundleURL.pathExtension == "app"
+
     private static func flag(_ key: String, _ fallback: Bool) -> Bool {
         UserDefaults.standard.object(forKey: key) as? Bool ?? fallback
     }
@@ -68,9 +74,10 @@ final class ContinuityCenter: NSObject {
     override init() {
         super.init()
         clipboard.onStatusChange = { [weak self] connected in self?.clipboardConnected = connected }
+        bluetoothSetup.onPaired = { [weak self] in self?.handsFree.reconnect() }
         callPanel.answer = { [weak self] in self?.answerCall() }
         callPanel.decline = { [weak self] in self?.endCall() }
-        UNUserNotificationCenter.current().delegate = self
+        if Self.canUseNotifications { UNUserNotificationCenter.current().delegate = self }
     }
 
     // MARK: Lifecycle
@@ -92,7 +99,9 @@ final class ContinuityCenter: NSObject {
         Task { [weak self] in
             let address = (try? await adb.shell(serial, "settings get secure bluetooth_address", timeout: 8))?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            self?.handsFree.start(address: address?.count == 17 ? address : nil, name: name)
+            let valid = address?.count == 17 ? address : nil
+            self?.phoneBluetoothAddress = valid
+            self?.handsFree.start(address: valid, name: name)
         }
 
         loops.append(Task { [weak self] in
@@ -267,6 +276,28 @@ final class ContinuityCenter: NSObject {
         callLog.first.map(\.title) ?? "Call in progress"
     }
 
+    // MARK: Calling setup (Bluetooth)
+
+    func refreshCallSetup() async {
+        guard !Demo.isOn else { return }
+        await bluetoothSetup.refresh(address: phoneBluetoothAddress, adb: adb, serial: serial)
+        // Nudge the hands-free link as soon as everything it needs is in place.
+        if bluetoothSetup.paired, bluetoothSetup.macBluetoothOn, handsFree.enabled,
+           handsFree.status != .connected, handsFree.status != .connecting {
+            handsFree.reconnect()
+        }
+    }
+
+    func turnOnPhoneBluetooth() async {
+        guard let adb, let serial else { return }
+        await bluetoothSetup.turnOnPhoneBluetooth(adb: adb, serial: serial)
+    }
+
+    func pairPhone() {
+        guard let address = phoneBluetoothAddress else { return }
+        bluetoothSetup.pair(address: address, adb: adb, serial: serial)
+    }
+
     // MARK: Contacts
 
     func loadContacts() async {
@@ -308,6 +339,7 @@ final class ContinuityCenter: NSObject {
     // MARK: macOS notifications
 
     private func requestNotificationPermission() {
+        guard Self.canUseNotifications else { return }
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
@@ -324,6 +356,7 @@ final class ContinuityCenter: NSObject {
             content.attachments = [attachment]
         }
         let request = UNNotificationRequest(identifier: "phone-\(item.key.hashValue)", content: content, trigger: nil)
+        guard Self.canUseNotifications else { return }
         UNUserNotificationCenter.current().add(request)
     }
 
