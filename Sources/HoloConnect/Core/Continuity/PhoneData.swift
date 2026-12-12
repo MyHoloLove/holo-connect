@@ -51,10 +51,36 @@ struct PhoneNotification: Identifiable, Hashable, Sendable {
 
 enum CallState: Equatable, Sendable {
     case idle
+    /// An incoming call ringing on the phone.
     case ringing(number: String)
+    /// An outgoing call the phone is placing.
+    case dialing(number: String)
+    /// An outgoing call ringing at the other end.
+    case alerting(number: String)
+    /// A call in progress (answered).
     case active(number: String)
 
     var isIdle: Bool { self == .idle }
+
+    /// Placed, not yet answered.
+    var isOutgoing: Bool {
+        switch self {
+        case .dialing, .alerting: true
+        default: false
+        }
+    }
+
+    var isActive: Bool {
+        if case .active = self { return true }
+        return false
+    }
+
+    var number: String {
+        switch self {
+        case .idle: ""
+        case .ringing(let n), .dialing(let n), .alerting(let n), .active(let n): n
+        }
+    }
 }
 
 // MARK: - Queries & actions
@@ -134,18 +160,36 @@ enum PhoneData {
         }
     }
 
+    /// The call state from the telephony registry. `mCallState` alone says only idle / ringing /
+    /// off-hook (off-hook from the moment a call is dialed), so the precise foreground state
+    /// (`mForegroundCallState`: 1 active, 2 holding, 3 dialing, 4 alerting) tells an outgoing call
+    /// that hasn't been answered from one in progress. Each SIM slot has its own block.
     static func callState(_ adb: ADB, serial: String) async -> CallState {
-        guard let out = try? await adb.shell(serial, "dumpsys telephony.registry | grep -E 'mCallState=|mCallIncomingNumber='", timeout: 8) else { return .idle }
-        var states: [Int] = []
+        guard let out = try? await adb.shell(serial, "dumpsys telephony.registry | grep -E 'mCallState=|mForegroundCallState=|mCallIncomingNumber='", timeout: 8) else { return .idle }
+        return parseCallState(out)
+    }
+
+    static func parseCallState(_ out: String) -> CallState {
+        struct Slot { var call = 0; var foreground = -1 }
+        var slots: [Slot] = []
         var number = ""
         for raw in out.split(whereSeparator: \.isNewline) {
             let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("mCallState="), let v = Int(line.dropFirst("mCallState=".count)) { states.append(v) }
-            if line.hasPrefix("mCallIncomingNumber="), number.isEmpty { number = String(line.dropFirst("mCallIncomingNumber=".count)) }
+            if line.hasPrefix("mCallState="), let v = Int(line.dropFirst("mCallState=".count)) {
+                slots.append(Slot(call: v))
+            } else if line.hasPrefix("mForegroundCallState="), let v = Int(line.dropFirst("mForegroundCallState=".count)), !slots.isEmpty {
+                slots[slots.count - 1].foreground = v
+            } else if line.hasPrefix("mCallIncomingNumber="), number.isEmpty {
+                number = String(line.dropFirst("mCallIncomingNumber=".count))
+            }
         }
-        if states.contains(1) { return .ringing(number: number) }
-        if states.contains(2) { return .active(number: number) }
-        return .idle
+        if slots.contains(where: { $0.call == 1 }) { return .ringing(number: number) }
+        guard let offHook = slots.first(where: { $0.call == 2 }) else { return .idle }
+        switch offHook.foreground {
+        case 3: return .dialing(number: "")
+        case 4: return .alerting(number: "")
+        default: return .active(number: number)
+        }
     }
 
     static func dial(_ adb: ADB, serial: String, number: String) async throws {

@@ -59,6 +59,9 @@ final class ContinuityCenter: NSObject {
     @ObservationIgnored private let callPanel = CallPanelController()
     /// The current call was placed or answered here, so its sound belongs on the Mac.
     @ObservationIgnored private var callAudioWanted = false
+    /// The number last dialed from here, for naming the outgoing call.
+    @ObservationIgnored private var dialedNumber: String?
+    @ObservationIgnored private var polling = false
     @ObservationIgnored private var adb: ADB?
     @ObservationIgnored private var serial: String?
     @ObservationIgnored private var deviceID: String?
@@ -108,10 +111,14 @@ final class ContinuityCenter: NSObject {
             self?.handsFree.start(address: valid, name: name)
         }
 
+        // The hands-free link reports dialing, ringing and answering as they happen.
+        handsFree.onCallChange = { [weak self] in Task { await self?.pollCallState() } }
         loops.append(Task { [weak self] in
             while !Task.isCancelled {
                 await self?.pollCallState()
-                try? await Task.sleep(for: .milliseconds(1500))
+                // Closer watch during a call, so "Ringing…" and the timer follow the phone.
+                let inCall = self?.callState.isIdle == false
+                try? await Task.sleep(for: .milliseconds(inCall ? 600 : 1500))
             }
         })
         loops.append(Task { [weak self] in
@@ -203,6 +210,7 @@ final class ContinuityCenter: NSObject {
         let digits = number.filter { $0.isNumber || "+*#".contains($0) }
         guard !digits.isEmpty else { return }
         callAudioWanted = true
+        dialedNumber = digits
         if handsFree.isReady {
             handsFree.dial(digits)
             return
@@ -253,8 +261,12 @@ final class ContinuityCenter: NSObject {
     }
 
     private func pollCallState() async {
-        guard let adb, let serial else { return }
-        let state = await PhoneData.callState(adb, serial: serial)
+        guard let adb, let serial, !polling else { return }
+        polling = true
+        defer { polling = false }
+        let state = refined(await PhoneData.callState(adb, serial: serial))
+        // Call audio asked for a moment before the phone was in the call: try again.
+        if callAudioWanted, !state.isIdle, callAudio.shouldRetry { startCallAudio() }
         guard state != callState else { return }
         let previous = callState
         callState = state
@@ -263,11 +275,22 @@ final class ContinuityCenter: NSObject {
         case .ringing(let number):
             guard callAlertsEnabled else { return }
             callPanel.showIncoming(name: callerName(number), detail: number.isEmpty ? "Incoming call" : number)
-        case .active(let number):
-            callStartedAt = Date()
+        case .dialing, .alerting:
+            callStartedAt = nil
+            // Audio on the Mac from the start, so the ringback tone plays here too.
             if callAudioWanted { startCallAudio() }
             if callAlertsEnabled {
-                let name = number.isEmpty ? lastDialedName() : callerName(number)
+                callPanel.showOutgoing(name: outgoingName(state.number), status: { if case .alerting = state { return .ringing } else { return .calling } }(),
+                                       audio: callAudio,
+                                       end: { [weak self] in self?.endCall() },
+                                       toggleAudio: { [weak self] in self?.toggleCallAudio() })
+            }
+        case .active(let number):
+            // The call time counts from when it was answered.
+            if !previous.isActive { callStartedAt = Date() }
+            if callAudioWanted { startCallAudio() }
+            if callAlertsEnabled {
+                let name = previous.isOutgoing || (number.isEmpty && dialedNumber != nil) ? outgoingName(number) : callerName(number)
                 callPanel.showActive(name: name, since: callStartedAt ?? Date(), audio: callAudio,
                                      end: { [weak self] in self?.endCall() },
                                      toggleAudio: { [weak self] in self?.toggleCallAudio() })
@@ -276,6 +299,7 @@ final class ContinuityCenter: NSObject {
             callPanel.hide()
             callStartedAt = nil
             callAudioWanted = false
+            dialedNumber = nil
             callAudio.stop()
             if previous != .idle {
                 try? await Task.sleep(for: .seconds(1))
@@ -291,9 +315,33 @@ final class ContinuityCenter: NSObject {
         return number.isEmpty ? "Unknown Caller" : number
     }
 
-    private func lastDialedName() -> String {
-        callLog.first.map(\.title) ?? "Call in progress"
+    /// Fills in what the telephony registry can't say: whether an off-hook call without a precise
+    /// state is still being placed, from the hands-free link's call indicators.
+    private func refined(_ state: CallState) -> CallState {
+        guard handsFree.isReady else { return state }
+        switch state {
+        case .active(let number) where !handsFree.callActive:
+            if handsFree.callSetup == 2 { return .dialing(number: number) }
+            if handsFree.callSetup == 3 { return .alerting(number: number) }
+            return state
+        case .dialing(let number), .alerting(let number):
+            // The link hears the answer first.
+            return handsFree.callActive ? .active(number: number) : state
+        default:
+            return state
+        }
     }
+
+    /// Who the outgoing (or just-answered outgoing) call is with.
+    var outgoingCallName: String { outgoingName(callState.number) }
+
+    /// The name for an outgoing call: the number dialed here, else the phone's own.
+    private func outgoingName(_ number: String) -> String {
+        if let dialed = dialedNumber { return callerName(dialed) }
+        if !number.isEmpty { return callerName(number) }
+        return "Calling"
+    }
+
 
     // MARK: Calling setup (Bluetooth)
 

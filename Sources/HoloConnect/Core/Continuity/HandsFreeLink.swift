@@ -27,10 +27,18 @@ final class HandsFreeLink: NSObject {
     private(set) var battery: Int?
     private(set) var incomingNumber: String?
     private(set) var callActive = false {
-        didSet { if callActive != oldValue { HandsFreeLog.write("call active: \(callActive)") } }
+        didSet {
+            guard callActive != oldValue else { return }
+            HandsFreeLog.write("call active: \(callActive)")
+            onCallChange?()
+        }
     }
     /// 0 = none, 1 = incoming, 2 = dialing, 3 = ringing at the other end.
-    private(set) var callSetup = 0
+    private(set) var callSetup = 0 {
+        didSet { if callSetup != oldValue { onCallChange?() } }
+    }
+    /// Called when the phone reports a call starting, ringing, being answered or ending.
+    @ObservationIgnored var onCallChange: (() -> Void)?
 
     var enabled = UserDefaults.standard.object(forKey: "continuity.handsfree") as? Bool ?? true {
         didSet {

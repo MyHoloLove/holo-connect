@@ -31,12 +31,24 @@ final class CallAudioRoute {
         return nil
     }
 
+    /// Tries left for a call the phone hadn't entered yet.
+    @ObservationIgnored private var earlyRetries = 0
+    @ObservationIgnored private var lastFailureWasEarly = false
+
+    /// The last attempt came a moment before the phone was in the call; try again.
+    var shouldRetry: Bool {
+        if case .failed = state { return lastFailureWasEarly && earlyRetries > 0 }
+        return false
+    }
+
     @ObservationIgnored private var session: CallAudioSession?
     @ObservationIgnored private var engine: CallAudioEngine?
     @ObservationIgnored private var generation = 0
 
     func start(adbPath: String, serial: String) {
         if state == .live || state == .starting { return }
+        if !shouldRetry { earlyRetries = 6 } else { earlyRetries -= 1 }
+        lastFailureWasEarly = false
         generation += 1
         let attempt = generation
         state = .starting
@@ -77,6 +89,7 @@ final class CallAudioRoute {
                 HandsFreeLog.write("call audio: on this Mac (\(session.ways), \(engine.setup.rawValue))")
             } catch {
                 guard attempt == generation else { return }
+                lastFailureWasEarly = (error as? CallAudioError)?.tooEarly == true
                 state = .failed(error.localizedDescription)
                 HandsFreeLog.write("call audio: couldn’t start: \(error.localizedDescription)")
             }
@@ -115,7 +128,12 @@ final class CallAudioRoute {
 
 struct CallAudioError: LocalizedError {
     let message: String
-    init(_ message: String) { self.message = message }
+    /// The phone wasn't in a call yet (a call that's still being placed): worth trying again.
+    var tooEarly = false
+    init(_ message: String, tooEarly: Bool = false) {
+        self.message = message
+        self.tooEarly = tooEarly
+    }
     var errorDescription: String? { message }
 }
 
@@ -217,7 +235,10 @@ final class CallAudioSession: @unchecked Sendable {
         }
         if line.hasPrefix("ERR ") {
             socket.close()
-            throw fail(Self.explain(String(line.dropFirst(4))))
+            let reason = String(line.dropFirst(4))
+            var error = fail(Self.explain(reason))
+            error.tooEarly = reason.hasPrefix("no call in progress")
+            throw error
         }
         guard line.hasPrefix("OK") else {
             socket.close()

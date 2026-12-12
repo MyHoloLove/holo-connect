@@ -64,8 +64,16 @@ struct CallsView: View {
                 Spacer()
                 CallCircleButton(symbol: "phone.down.fill", color: .red, help: "Decline", size: 32) { continuity.endCall() }
                 CallCircleButton(symbol: "phone.fill", color: .green, help: "Answer", size: 32) { continuity.answerCall() }
+            case .dialing:
+                CallProgressText(text: "Calling \(continuity.outgoingCallName)").font(.headline)
+                Spacer()
+                CallCircleButton(symbol: "phone.down.fill", color: .red, help: "End Call", size: 32) { continuity.endCall() }
+            case .alerting:
+                CallProgressText(text: "Ringing \(continuity.outgoingCallName)").font(.headline)
+                Spacer()
+                CallCircleButton(symbol: "phone.down.fill", color: .red, help: "End Call", size: 32) { continuity.endCall() }
             case .active(let number):
-                Text(number.isEmpty ? "On a call" : "On a call with \(continuity.displayName(for: number))").font(.headline)
+                Text(number.isEmpty ? "On a call with \(continuity.outgoingCallName)" : "On a call with \(continuity.displayName(for: number))").font(.headline)
                 if let since = continuity.callStartedAt {
                     TimelineView(.periodic(from: since, by: 1)) { context in
                         Text(CallPanelView.duration(context.date.timeIntervalSince(since)))

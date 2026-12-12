@@ -35,6 +35,18 @@ final class CallPanelController {
         present()
     }
 
+    func showOutgoing(name: String, status: CallPanelModel.Outgoing, audio: CallAudioRoute,
+                      end: @escaping () -> Void, toggleAudio: @escaping () -> Void) {
+        stopRinging()
+        model.mode = .outgoing(status)
+        model.name = name
+        model.audio = audio
+        model.detail = ""
+        model.decline = end
+        model.toggleAudio = toggleAudio
+        present()
+    }
+
     func hide() {
         stopRinging()
         panel?.orderOut(nil)
@@ -81,7 +93,12 @@ final class CallPanelController {
 
 @MainActor @Observable
 final class CallPanelModel {
-    enum Mode: Equatable { case incoming, active(since: Date) }
+    enum Outgoing: Equatable {
+        case calling, ringing
+        var text: String { self == .calling ? "Calling" : "Ringing" }
+    }
+
+    enum Mode: Equatable { case incoming, outgoing(Outgoing), active(since: Date) }
     var mode: Mode = .incoming
     var name = ""
     var detail = ""
@@ -102,6 +119,15 @@ struct CallPanelView: View {
                 switch model.mode {
                 case .incoming:
                     Text(model.detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                case .outgoing(let status):
+                    CallProgressText(text: status.text)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    if let audio = model.audio {
+                        Label(Self.where(audio.state), systemImage: audio.isOnMac ? "laptopcomputer" : "smartphone")
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            .help(audio.failure ?? "")
+                    }
                 case .active(let since):
                     TimelineView(.periodic(from: since, by: 1)) { context in
                         Text(Self.duration(context.date.timeIntervalSince(since)))
@@ -207,5 +233,24 @@ struct ContactAvatar: View {
         guard let first = words.first?.first else { return nil }
         let second = words.count > 1 ? words.last?.first.map(String.init) ?? "" : ""
         return (String(first) + second).uppercased()
+    }
+}
+
+/// "Calling…" / "Ringing…" with dots that fill in, like the Phone app.
+struct CallProgressText: View {
+    let text: String
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.45)) { context in
+            let dots = Int(context.date.timeIntervalSinceReferenceDate / 0.45) % 4
+            HStack(spacing: 0) {
+                Text(text)
+                Text(String(repeating: ".", count: dots))
+                Text(String(repeating: ".", count: 3 - dots)).hidden()
+            }
+            .lineLimit(1)
+            .contentTransition(.identity)
+        }
+        .accessibilityLabel(text)
     }
 }
