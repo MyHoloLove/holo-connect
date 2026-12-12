@@ -1,6 +1,6 @@
 name: Build & Release
 
-# Every push to main builds Relay and publishes it as a new GitHub release with a DMG.
+# Every push to main builds holo.connect and publishes it as a new GitHub release with a DMG.
 on:
   push:
     branches: [main]
@@ -35,7 +35,7 @@ jobs:
           BASE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"
           VERSION="${BASE}.${GITHUB_RUN_NUMBER}"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "Building Relay ${VERSION}"
+          echo "Building holo.connect ${VERSION}"
 
       - name: Build universal app and DMG
         env:
@@ -49,19 +49,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          DMG="build/Relay-${VERSION}.dmg"
+          DMG="build/holo.connect-${VERSION}.dmg"
           shasum -a 256 "$DMG" | tee "${DMG}.sha256"
           NOTES=$(cat <<EOF
           ## Install
-          1. Download **Relay-${VERSION}.dmg** below and open it.
-          2. Drag **Relay** into **Applications**.
+          1. Download **holo.connect-${VERSION}.dmg** below and open it.
+          2. Drag **holo.connect** into **Applications**.
           3. The first time, open it from Applications. If macOS says it can’t verify the developer, go to **System Settings › Privacy & Security** and click **Open Anyway**.
 
-          Relay needs \`adb\` and \`scrcpy\` (it offers to install them with Homebrew on first launch).
+          holo.connect needs \`adb\` and \`scrcpy\` (it offers to install them with Homebrew on first launch).
           EOF
           )
           gh release create "v${VERSION}" "$DMG" "${DMG}.sha256" \
             --target "${GITHUB_SHA}" \
-            --title "Relay ${VERSION}" \
+            --title "holo.connect ${VERSION}" \
             --notes "$NOTES" \
             --generate-notes

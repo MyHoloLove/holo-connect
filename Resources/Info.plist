@@ -5,9 +5,9 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Relay</string>
+	<string>holo.connect</string>
 	<key>CFBundleExecutable</key>
-	<string>Relay</string>
+	<string>HoloConnect</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -27,11 +27,11 @@
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
-	<string>app.relay.android</string>
+	<string>com.holo.connect</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Relay</string>
+	<string>holo.connect</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -47,11 +47,11 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Relay connects to your phone over Bluetooth like a headset, so you can talk on calls from your Mac.</string>
+	<string>holo.connect connects to your phone over Bluetooth like a headset, so you can talk on calls from your Mac.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Relay uses your microphone so you can talk on phone calls from your Mac.</string>
+	<string>holo.connect uses your microphone so you can talk on phone calls from your Mac.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Relay connects to your Android phone over Wi‑Fi for wireless file transfer and mirroring.</string>
+	<string>holo.connect connects to your Android phone over Wi‑Fi for wireless file transfer and mirroring.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_adb-tls-pairing._tcp</string>

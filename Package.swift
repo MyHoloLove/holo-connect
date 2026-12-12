@@ -2,15 +2,15 @@
 import PackageDescription
 
 let package = Package(
-    name: "Relay",
+    name: "HoloConnect",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "Relay", targets: ["Relay"])
+        .executable(name: "HoloConnect", targets: ["HoloConnect"])
     ],
     targets: [
         .executableTarget(
-            name: "Relay",
-            path: "Sources/Relay"
+            name: "HoloConnect",
+            path: "Sources/HoloConnect"
         )
     ],
     swiftLanguageModes: [.v5]
