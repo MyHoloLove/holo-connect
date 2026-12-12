@@ -1,5 +1,5 @@
 import Foundation
-import IOBluetooth
+@preconcurrency import IOBluetooth
 import Observation
 
 /// Talk on phone calls from the Mac. holo.connect connects to the phone over Bluetooth as a
@@ -49,6 +49,12 @@ final class HandsFreeLink: NSObject {
     @ObservationIgnored private var address: String?
     @ObservationIgnored private var name: String?
     @ObservationIgnored private var retry: Timer?
+    /// Gives up on a connection attempt that never reports back, so it can be retried.
+    @ObservationIgnored private var connectTimeout: Timer?
+    @ObservationIgnored private var lookingUpServices = false
+
+    /// The phone's Hands-Free Audio Gateway service (0x111F).
+    private static let gatewayUUID: IOBluetoothSDPUUID = IOBluetoothSDPUUID(uuid16: 0x111F)
 
     // MARK: Lifecycle
 
@@ -89,6 +95,27 @@ final class HandsFreeLink: NSObject {
             status = .connected
             return
         }
+        // The phone's hands-free channel comes from the Mac's stored service records. Right after
+        // pairing those can be missing (macOS stores them only once a device is paired), so look
+        // the service up first if needed.
+        guard let channel = Self.gatewayChannel(of: phone) else {
+            lookUpServices(on: phone)
+            return
+        }
+        device?.disconnect()
+        // On current macOS, IOBluetooth misreads the hands-free gateway's channel (e.g. channel 3
+        // comes back as 1), so IOBluetoothHandsFreeDevice dials a channel that doesn't exist and
+        // never reports back. Point its channel request at the one the record actually holds.
+        var reported: BluetoothRFCOMMChannelID = 0
+        if let record = phone.getServiceRecord(for: Self.gatewayUUID),
+           record.getRFCOMMChannelID(&reported) == kIOReturnSuccess, reported != channel,
+           let address = phone.addressString {
+            HandsFreeLog.write("connecting (hands-free channel \(channel); IOBluetooth reads \(reported), correcting)")
+            RFCOMMChannelFix.redirect(address: address, from: reported, to: channel)
+        } else {
+            HandsFreeLog.write("connecting (hands-free channel \(channel))")
+            RFCOMMChannelFix.clear()
+        }
         let link = IOBluetoothHandsFreeDevice(device: phone, delegate: self)
         // Advertise what a good headset supports, so the phone sends caller ID and call status.
         // Bits from IOBluetoothHandsFreeDeviceFeatures: EC/NR (1<<0), three-way calling (1<<1),
@@ -97,9 +124,67 @@ final class HandsFreeLink: NSObject {
         device = link
         status = .connecting
         link?.connect()
+        armConnectTimeout()
+    }
+
+    /// The hands-free gateway's RFCOMM channel, read from the record's protocol list
+    /// ({ L2CAP }, { RFCOMM, channel }) rather than IOBluetooth's getRFCOMMChannelID.
+    private static func gatewayChannel(of phone: IOBluetoothDevice) -> BluetoothRFCOMMChannelID? {
+        guard let record = phone.getServiceRecord(for: gatewayUUID) else { return nil }
+        if let channel = RFCOMMChannelFix.channel(in: record) { return channel }
+        var channel: BluetoothRFCOMMChannelID = 0
+        guard record.getRFCOMMChannelID(&channel) == kIOReturnSuccess, channel != 0 else { return nil }
+        return channel
+    }
+
+    private func lookUpServices(on phone: IOBluetoothDevice) {
+        status = .connecting
+        guard !lookingUpServices else { return }
+        lookingUpServices = true
+        HandsFreeLog.write("looking up the phone's hands-free service")
+        let result = phone.performSDPQuery(self, uuids: [Self.gatewayUUID])
+        if result != kIOReturnSuccess {
+            lookingUpServices = false
+            status = .unavailable("Couldn’t reach your phone over Bluetooth (error \(result)). Retrying…")
+            return
+        }
+        armConnectTimeout()
+    }
+
+    /// Called by IOBluetooth when the service lookup finishes.
+    @objc(sdpQueryComplete:status:)
+    nonisolated func sdpQueryComplete(_ phone: IOBluetoothDevice!, status result: IOReturn) {
+        DispatchQueue.main.async { [self] in
+            lookingUpServices = false
+            guard enabled, status == .connecting else { return }
+            if let phone, Self.gatewayChannel(of: phone) != nil {
+                reconnect()
+            } else {
+                HandsFreeLog.write("hands-free service not found (lookup result \(result))")
+                connectTimeout?.invalidate()
+                status = .unavailable(result == kIOReturnSuccess
+                    ? "Your phone isn’t offering hands-free calling right now. Check that its Bluetooth is on."
+                    : "Couldn’t reach your phone over Bluetooth. Keep it unlocked and nearby. Retrying…")
+            }
+        }
+    }
+
+    private func armConnectTimeout() {
+        connectTimeout?.invalidate()
+        connectTimeout = Timer.scheduledTimer(withTimeInterval: 20, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.status == .connecting else { return }
+                HandsFreeLog.write("connect timed out")
+                self.lookingUpServices = false
+                // The retry timer picks it up again from here.
+                self.disconnect(status: .unavailable("Couldn’t connect to your phone for calls. Keep it unlocked and nearby. Retrying…"))
+            }
+        }
     }
 
     private func disconnect(status newStatus: Status) {
+        connectTimeout?.invalidate()
+        RFCOMMChannelFix.clear()
         device?.disconnect()
         device = nil
         audioOnMac = false
@@ -136,6 +221,9 @@ extension HandsFreeLink: IOBluetoothHandsFreeDeviceDelegate {
     @objc(handsFree:connected:)
     nonisolated func handsFree(_ device: IOBluetoothHandsFree!, connected status: NSNumber!) {
         MainActor.assumeIsolated {
+            self.connectTimeout?.invalidate()
+            RFCOMMChannelFix.clear()
+            HandsFreeLog.write("hands-free link result: \(status?.intValue ?? -1)")
             if status?.intValue == 0 {
                 self.status = .connected
             } else {

@@ -94,6 +94,7 @@ final class BluetoothSetup: NSObject {
     /// Pairs the phone directly by its Bluetooth address. The phone's Bluetooth settings are
     /// opened first so its "Pair with this Mac?" prompt appears on screen, not as a notification.
     func pair(address: String, adb: ADB?, serial: String?) {
+        guard !isPairing else { return }
         guard let device = IOBluetoothDevice(addressString: address) else {
             pairPhase = .failed("Couldn’t find your phone’s Bluetooth.")
             return
@@ -101,6 +102,9 @@ final class BluetoothSetup: NSObject {
         if let adb, let serial {
             Task { _ = try? await adb.shell(serial, "am start -a android.settings.BLUETOOTH_SETTINGS", timeout: 10) }
         }
+        PairingAgentBridge.install()
+        PairingAgentBridge.clear()
+        HandsFreeLog.write("pairing: started")
         let pairing = IOBluetoothDevicePair(device: device)
         pairing?.delegate = self
         self.pairing = pairing
@@ -114,12 +118,22 @@ final class BluetoothSetup: NSObject {
 
     /// The user checked that both devices show the same code.
     func confirmCode() {
+        // Current macOS takes the answer through CoreBluetooth's pairing agent; older macOS
+        // through IOBluetooth (a no-op where the agent is used, so it's safe to send both).
+        var shown: UInt32?
+        if case .confirm(let code) = pairPhase { shown = UInt32(code) }
+        PairingAgentBridge.respond(accept: true, shownCode: shown)
         pairing?.replyUserConfirmation(true)
         pairPhase = .waitingForPhone
     }
 
     func cancelPairing() {
-        if case .confirm = pairPhase { pairing?.replyUserConfirmation(false) }
+        if case .confirm = pairPhase {
+            PairingAgentBridge.respond(accept: false)
+            pairing?.replyUserConfirmation(false)
+        }
+        PairingAgentBridge.clear()
+        HandsFreeLog.write("pairing: cancelled")
         pairing?.stop()
         pairing = nil
         pairPhase = .idle
@@ -159,6 +173,7 @@ extension BluetoothSetup: IOBluetoothDevicePairDelegate {
     @objc(devicePairingPINCodeRequest:)
     nonisolated func devicePairingPINCodeRequest(_ sender: Any!) {
         MainActor.assumeIsolated {
+            PairingAgentBridge.respond(accept: false)
             self.pairing?.stop()
             self.pairing = nil
             self.pairPhase = .failed("Your phone asked for a PIN. Pair it from your Mac’s Bluetooth settings instead.")
@@ -169,12 +184,14 @@ extension BluetoothSetup: IOBluetoothDevicePairDelegate {
     nonisolated func devicePairingFinished(_ sender: Any!, error: IOReturn) {
         MainActor.assumeIsolated {
             self.pairing = nil
+            PairingAgentBridge.clear()
+            HandsFreeLog.write("pairing: finished (\(error == kIOReturnSuccess ? "paired" : "error \(error)"))")
             if error == kIOReturnSuccess {
                 self.paired = true
                 self.pairPhase = .idle
                 self.onPaired?()
             } else {
-                self.pairPhase = .failed("Pairing didn’t finish. Try again, and tap Pair on your phone when it asks.")
+                self.pairPhase = .failed("Pairing didn’t finish. Try again, and click Pair on both devices within 30 seconds.")
             }
         }
     }
