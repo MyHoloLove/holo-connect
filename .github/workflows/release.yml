@@ -1,0 +1,67 @@
+name: Build & Release
+
+# Every push to main builds Relay and publishes it as a new GitHub release with a DMG.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build DMG and publish release
+    runs-on: macos-26
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Work out the version
+        id: version
+        run: |
+          BASE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"
+          VERSION="${BASE}.${GITHUB_RUN_NUMBER}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Building Relay ${VERSION}"
+
+      - name: Build universal app and DMG
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+          UNIVERSAL: "1"
+        run: scripts/make-dmg.sh
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          DMG="build/Relay-${VERSION}.dmg"
+          shasum -a 256 "$DMG" | tee "${DMG}.sha256"
+          NOTES=$(cat <<EOF
+          ## Install
+          1. Download **Relay-${VERSION}.dmg** below and open it.
+          2. Drag **Relay** into **Applications**.
+          3. The first time, open it from Applications. If macOS says it can’t verify the developer, go to **System Settings › Privacy & Security** and click **Open Anyway**.
+
+          Relay needs \`adb\` and \`scrcpy\` (it offers to install them with Homebrew on first launch).
+          EOF
+          )
+          gh release create "v${VERSION}" "$DMG" "${DMG}.sha256" \
+            --target "${GITHUB_SHA}" \
+            --title "Relay ${VERSION}" \
+            --notes "$NOTES" \
+            --generate-notes

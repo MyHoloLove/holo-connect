@@ -1,0 +1,101 @@
+import AppKit
+import SwiftUI
+
+@main
+struct RelayApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @State private var model = AppModel()
+    @AppStorage("showMenuBarExtra") private var showMenuBarExtra = true
+
+    var body: some Scene {
+        Window("Relay", id: "main") {
+            RootView()
+                .environment(model)
+                .frame(minWidth: 980, minHeight: 640)
+        }
+        .defaultSize(width: 1180, height: 760)
+        .windowToolbarStyle(.unified)
+        .commands { RelayCommands(model: model) }
+
+        Settings {
+            SettingsView()
+                .environment(model)
+        }
+
+        MenuBarExtra(isInserted: $showMenuBarExtra) {
+            MenuBarPanel()
+                .environment(model)
+        } label: {
+            Image(systemName: "smartphone")
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Also makes `swift run` behave like a real app (Dock icon, focus).
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
+    /// Files dropped on Relay's Dock icon (or "Open With → Relay") go to the phone.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        NotificationCenter.default.post(name: .relaySendFiles, object: urls)
+    }
+}
+
+extension Notification.Name {
+    static let relaySendFiles = Notification.Name("RelaySendFiles")
+}
+
+struct RelayCommands: Commands {
+    let model: AppModel
+
+    var body: some Commands {
+        CommandMenu("Phone") {
+            Button("Mirror Screen") {
+                if let device = model.device { model.mirror.start(.screen, on: device) }
+            }
+            .keyboardShortcut("m", modifiers: [.command, .shift])
+            .disabled(model.device == nil)
+
+            Button("Take Screenshot") { model.takeScreenshot() }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+                .disabled(model.device == nil)
+
+            Button("Lock or Wake") { model.sendKey(26) }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+                .disabled(model.device == nil)
+
+            Button("Send Files to Phone…") { model.sendFilesToPhone() }
+                .keyboardShortcut("u", modifiers: [.command, .shift])
+                .disabled(model.device == nil)
+
+            Divider()
+
+            Button("Refresh") {
+                model.devices.refreshDetails()
+                model.files.reload()
+            }
+            .keyboardShortcut("r")
+        }
+
+        CommandGroup(after: .sidebar) {
+            Button("Overview") { model.select(.overview) }.keyboardShortcut("1")
+            Button("Mirroring") { model.select(.mirroring) }.keyboardShortcut("2")
+            Button("Apps") { model.select(.apps) }.keyboardShortcut("3")
+            Button("Photos") { model.select(.photos) }.keyboardShortcut("4")
+            Button("Files") { model.select(.location(.internalStorage)) }.keyboardShortcut("5")
+            Button("Wireless") { model.select(.wireless) }.keyboardShortcut("6")
+            Button("Messages") { model.select(.messages) }.keyboardShortcut("7")
+            Button("Calls") { model.select(.calls) }.keyboardShortcut("8")
+            Button("Notifications") { model.select(.notifications) }.keyboardShortcut("9")
+            Divider()
+        }
+    }
+}

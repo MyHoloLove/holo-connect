@@ -1,0 +1,159 @@
+<div align="center">
+
+<img src="docs/icon.png" width="128" alt="Relay app icon">
+
+# Relay
+
+**Your Android phone, right on your Mac.**
+
+Mirror and control your phone, run Android apps in their own windows, move files and photos,
+answer calls, send messages and share your clipboard. A native macOS app that feels at home on a Mac.
+
+[**Download the latest release**](https://github.com/MyHoloLove/holo-connect/releases/latest) · macOS 14 Sonoma or later · Apple silicon & Intel
+
+</div>
+
+<p align="center">
+  <img src="docs/screenshots/overview.png" alt="Relay overview" width="860">
+</p>
+
+## Features
+
+### See and control your phone
+- **Screen mirroring inside Relay**, in a phone-shaped window like iPhone Mirroring: hardware-decoded video, low latency, the phone's sound on your Mac.
+- **Natural controls.** Click to tap, hold to long-press, drag to swipe, two-finger swipe to scroll and fling, pinch to zoom, two-finger double-tap to zoom in.
+- **Type with your Mac keyboard**, with Mac shortcuts (⌘C/⌘V, ⌘A, ⌘Z, ⌥←/→ by word, ⌘←/→ to line ends, ⌘⌫).
+- **App windows.** Open any Android app in its own Mac window.
+- **Desktop Mode.** A large landscape Android desktop with Relay's own app grid and Dock. Apps open as **resizable freeform windows**, and **full screen** (⌃⌘F) resizes the Android display to fit your Mac's screen exactly.
+- **Camera.** View your phone's camera live.
+
+### Phone Link–style continuity
+- **Calls.** An incoming-call alert with Answer and Decline, a dial pad, recents and contacts. With Bluetooth, **talk on calls with your Mac's microphone and speakers**.
+- **Messages.** Your SMS conversations in an iMessage-style view; reply and start new conversations from your Mac.
+- **Notifications.** Your phone's notifications in Relay and as native macOS notifications; click one to open the app.
+- **Universal clipboard.** Copy on your Mac, paste on your phone, and the other way round. Items marked private by password managers are never shared.
+
+### Files, photos and apps
+- **Files.** A Finder-style browser with icon and list views, Quick Look (Space), drag and drop in both directions, rename, new folder, delete and live progress.
+- **Photos.** Your camera roll grouped by month, with a zoom slider, multi-select and save to Mac.
+- **Apps.** Real app icons and names read straight from your phone; install an APK by dropping it in, open apps in a window or on the phone, uninstall.
+- **Send files from anywhere.** Drop files on Relay's Dock icon, use **Open With › Relay**, or press ⇧⌘U. They land in your phone's Downloads folder.
+
+### And
+- Wireless connection by **QR code**, pairing code, or one click to switch a USB connection to Wi‑Fi.
+- A Control Center–style **menu bar** panel with battery, mirroring, screenshots and file sending.
+- Live preview, battery, storage, screenshots, media and volume controls, and "open this link on my phone".
+
+<p align="center">
+  <img src="docs/screenshots/mirroring.png" alt="Mirroring" width="49%">
+  <img src="docs/screenshots/apps.png" alt="Apps" width="49%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/files.png" alt="Files" width="70%">
+</p>
+
+## Install
+
+1. Download **Relay-x.y.z.dmg** from the [latest release](https://github.com/MyHoloLove/holo-connect/releases/latest).
+2. Open it and drag **Relay** into **Applications**.
+3. Open Relay from Applications. Relay isn't signed with an Apple Developer ID, so the first time macOS may say it can't verify the developer: go to **System Settings › Privacy & Security** and click **Open Anyway**. You can also run:
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Relay.app
+   ```
+
+Relay is built on two free, open-source tools: **Android Platform Tools** (`adb`) and [**scrcpy**](https://github.com/Genymobile/scrcpy). On first launch Relay offers to install them with Homebrew, or you can install them yourself:
+
+```bash
+brew install --cask android-platform-tools
+```
+
+```bash
+brew install scrcpy
+```
+
+## Set up your phone
+
+1. **Developer options:** open **Settings › About phone** and tap **Build number** seven times. On Xiaomi/Redmi/POCO, tap **OS version**; on Samsung, **Software information › Build number**.
+2. **USB debugging:** turn it on in **Developer options**. On Xiaomi phones, also turn on **Install via USB** and **USB debugging (Security settings)**; without the last one you can see the screen but not control it.
+3. **Connect** the phone with a USB cable and tap **Allow** (tick *Always allow from this computer*).
+
+Relay recognizes a phone that's plugged in with USB debugging off, and shows the steps for that brand.
+
+**Go wireless (optional):** open **Wireless** in Relay and scan the QR code from **Developer options › Wireless debugging › Pair device with QR code** (Android 11+), or click **Switch** to move a USB-connected phone to Wi‑Fi.
+
+**Talk on calls from your Mac (optional):** turn on Bluetooth on your Mac and pair your phone with it. Relay then connects as a hands-free device, the same way a headset does, so you can answer, place and talk on calls from your Mac.
+
+## Keyboard shortcuts
+
+| Where | Shortcut | Action |
+|---|---|---|
+| Anywhere | ⇧⌘M | Mirror screen |
+| | ⇧⌘S | Take a screenshot |
+| | ⇧⌘U | Send files to phone |
+| | ⇧⌘L | Lock or wake the phone |
+| | ⌘1 – ⌘9 | Jump to a section |
+| Mirror window | Right-click / Esc | Back |
+| | ⌘1 / ⌘2 / ⌘3 | Home / Recent apps / Notifications |
+| | ⌘C ⌘V | Copy and paste between Mac and phone |
+| | ⌘+ ⌘− ⌘0 | Window size |
+| | ⌃⌘F | Full screen (Desktop Mode, app windows) |
+| Files | Space / ⌘[ ⌘] | Quick Look / back, forward |
+
+## How it works
+
+Everything stays between your Mac and your phone, with no cloud, account or companion app.
+
+- **Device access** uses `adb`, over USB or Wi‑Fi.
+- **Mirroring** runs scrcpy's server on the phone. Relay implements its protocol natively and decodes the H.264 video with VideoToolbox, then draws it in its own windows.
+- **Clipboard sync** keeps a lightweight scrcpy control channel open in the background (no video, and the phone's screen stays off).
+- **Calls with audio** use the Mac's Bluetooth hands-free profile (`IOBluetoothHandsFreeDevice`).
+- **App icons** are read from each app's APK on the phone: adaptive icons, vector drawables and bitmaps are rendered on the Mac and cached.
+
+## Build from source
+
+Requirements: macOS 14+, Xcode 26 or later.
+
+```bash
+git clone https://github.com/MyHoloLove/holo-connect.git
+```
+
+```bash
+cd holo-connect && scripts/build.sh release --open
+```
+
+`scripts/make-dmg.sh` builds the DMG into `build/` (`UNIVERSAL=1` for Apple silicon + Intel). To preview the UI without a phone, run `open build/Relay.app --args -demo YES`.
+
+### Releases
+
+Every push to `main` runs [`.github/workflows/release.yml`](.github/workflows/release.yml) on GitHub's macOS runners. It builds a universal app, packages the DMG and publishes a new release `v<version>.<run number>` with the DMG and its SHA-256 checksum. Bump `CFBundleShortVersionString` in `Resources/Info.plist` to change the version series.
+
+### Project layout
+
+```
+Sources/Relay/
+  App/                 App entry, commands, shared state
+  Core/                adb wrapper, devices, transfers, wireless pairing, libraries
+  Core/APK/            Android binary XML / resources.arsc readers, icon renderer
+  Core/Mirror/         scrcpy protocol client, H.264 + audio decoding, touch translation
+  Core/Continuity/     Clipboard bridge, messages, calls, notifications, Bluetooth hands-free
+  UI/                  SwiftUI screens (Overview, Files, Photos, Apps, Mirroring, Wireless…)
+  UI/Mirror/           Mirror window, launcher and Dock
+  UI/Continuity/       Messages, Calls, Notifications, call alert
+scripts/               build.sh, make-dmg.sh, make-icon.swift
+```
+
+## Troubleshooting
+
+- **Taps don't work while mirroring on Xiaomi:** turn on **USB debugging (Security settings)** in Developer options.
+- **Phone not found:** unplug and reconnect, unlock the phone, and accept the USB debugging prompt. **Settings › Advanced › Restart ADB Server** can help.
+- **Desktop Mode is black on some phones:** some launchers leave the extra screen empty. Use Relay's app grid (it opens automatically) or the Dock.
+- **Sending SMS** uses Android's built-in SMS service and is matched to Android 16. If your phone rejects it, Relay shows the error.
+- **Call audio** on the Mac needs the phone paired over Bluetooth; otherwise calls are controlled from the Mac but you talk on the phone.
+
+## Acknowledgements
+
+Relay builds on [scrcpy](https://github.com/Genymobile/scrcpy) by Genymobile and Android Platform Tools by Google. Relay is an independent project and isn't affiliated with Apple, Google, Microsoft or Xiaomi.
+
+## License
+
+[GPL-3.0](LICENSE)
