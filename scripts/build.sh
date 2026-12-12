@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Relay.app into ./build.
+# Builds holo.connect.app into ./build.
 #
 # Usage: scripts/build.sh [debug|release] [--open]
 #
@@ -11,7 +11,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 CONFIG="${1:-release}"
-APP="build/Relay.app"
+APP="build/holo.connect.app"
 
 ARCH_FLAGS=()
 if [[ "${UNIVERSAL:-0}" == "1" ]]; then
@@ -19,7 +19,7 @@ if [[ "${UNIVERSAL:-0}" == "1" ]]; then
 fi
 
 swift build -c "$CONFIG" ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"}
-BIN="$(swift build -c "$CONFIG" ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} --show-bin-path)/Relay"
+BIN="$(swift build -c "$CONFIG" ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} --show-bin-path)/HoloConnect"
 
 if [ ! -f Resources/AppIcon.icns ]; then
   swift scripts/make-icon.swift Resources
@@ -27,12 +27,12 @@ fi
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/Relay"
+cp "$BIN" "$APP/Contents/MacOS/HoloConnect"
 # SwiftPM records the deployment target (14.0) as the SDK version, which makes macOS 26+
 # draw the app in the legacy (pre-Liquid Glass) style. Record the real SDK instead.
 SDK_VERSION="$(xcrun --show-sdk-version)"
-xcrun vtool -set-build-version macos 14.0 "$SDK_VERSION" -replace -output "$APP/Contents/MacOS/Relay.tmp" "$APP/Contents/MacOS/Relay"
-mv "$APP/Contents/MacOS/Relay.tmp" "$APP/Contents/MacOS/Relay"
+xcrun vtool -set-build-version macos 14.0 "$SDK_VERSION" -replace -output "$APP/Contents/MacOS/HoloConnect.tmp" "$APP/Contents/MacOS/HoloConnect"
+mv "$APP/Contents/MacOS/HoloConnect.tmp" "$APP/Contents/MacOS/HoloConnect"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
@@ -47,5 +47,5 @@ fi
 # Ad-hoc signature so macOS will launch it (no Apple Developer ID required).
 codesign --force --sign - --timestamp=none "$APP" >/dev/null
 
-echo "Built $(pwd)/$APP ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST"), $(lipo -archs "$APP/Contents/MacOS/Relay"))"
+echo "Built $(pwd)/$APP ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST"), $(lipo -archs "$APP/Contents/MacOS/HoloConnect"))"
 if [[ "${2:-}" == "--open" ]]; then open "$APP"; fi
