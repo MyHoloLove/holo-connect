@@ -18,6 +18,7 @@ struct SettingsView: View {
 }
 
 private struct GeneralSettings: View {
+    @Environment(AppModel.self) private var model
     @AppStorage("downloadFolder") private var downloadFolder = ""
     @AppStorage("screenshotFolder") private var screenshotFolder = ""
     @AppStorage("showMenuBarExtra") private var showMenuBarExtra = true
@@ -35,9 +36,33 @@ private struct GeneralSettings: View {
             Section {
                 Toggle("Show holo.connect in the menu bar", isOn: $showMenuBarExtra)
             }
+            UpdateSettings(updater: model.updater)
         }
         .formStyle(.grouped)
-        .frame(height: 260)
+        .frame(height: 390)
+    }
+}
+
+private struct UpdateSettings: View {
+    @Bindable var updater: Updater
+
+    var body: some View {
+        Section("Software Update") {
+            Toggle("Automatically check for updates", isOn: $updater.automaticallyChecks)
+                .disabled(updater.isDevelopmentBuild)
+            LabeledContent {
+                Button("Check Now") { updater.checkNow() }
+            } label: {
+                Text("holo.connect \(updater.currentVersion)")
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var detail: String {
+        if updater.isDevelopmentBuild { return "Development build: checks only when you ask." }
+        guard let last = updater.lastChecked else { return "Not checked yet" }
+        return "Last checked \(last.formatted(.relative(presentation: .named)))"
     }
 }
 

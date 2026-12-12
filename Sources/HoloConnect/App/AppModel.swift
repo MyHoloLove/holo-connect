@@ -50,6 +50,7 @@ final class AppModel {
     @ObservationIgnored let thumbnails = ThumbnailLoader()
     @ObservationIgnored let appIcons = AppIconLoader()
     let continuity = ContinuityCenter()
+    let updater = Updater()
 
     var sidebar: SidebarItem? = .overview
     var toast: Toast?
@@ -64,6 +65,7 @@ final class AppModel {
     func start() {
         guard !started else { return }
         started = true
+        updater.start()
         toolchain.onChange = { [weak self] in self?.applyToolPaths() }
         devices.onConnect = { [weak self] device in
             self?.showToast("checkmark.circle.fill", "\(device.name) connected")

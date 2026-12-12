@@ -22,6 +22,9 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v4
+        with:
+          # History and tags, to list what changed since the previous release.
+          fetch-depth: 0
 
       - name: Show toolchain
         run: |
@@ -51,7 +54,17 @@ jobs:
         run: |
           DMG="build/holo.connect-${VERSION}.dmg"
           shasum -a 256 "$DMG" | tee "${DMG}.sha256"
+          # What changed: commit titles since the previous release (shown in the app's update window).
+          PREVIOUS="$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)"
+          if [ -n "$PREVIOUS" ]; then
+            CHANGES="$(git log --no-merges --format='- %s' "${PREVIOUS}..HEAD")"
+          else
+            CHANGES="$(git log --no-merges --format='- %s' -n 15)"
+          fi
           NOTES=$(cat <<EOF
+          ## What's new
+          ${CHANGES}
+
           ## Install
           1. Download **holo.connect-${VERSION}.dmg** below and open it.
           2. Drag **holo.connect** into **Applications**.

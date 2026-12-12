@@ -43,6 +43,7 @@ answer calls, send messages and share your clipboard. A native macOS app that fe
 - Wireless connection by **QR code**, pairing code, or one click to switch a USB connection to Wi‑Fi.
 - A Control Center–style **menu bar** panel with battery, mirroring, screenshots and file sending.
 - Live preview, battery, storage, screenshots, media and volume controls, and "open this link on my phone".
+- **Updates itself** from GitHub Releases: it asks before installing, then downloads, verifies and relaunches.
 
 <p align="center">
   <img src="docs/screenshots/mirroring.png" alt="Mirroring" width="49%">
@@ -70,6 +71,10 @@ brew install --cask android-platform-tools
 ```bash
 brew install scrcpy
 ```
+
+### Updates
+
+holo.connect checks this repository's releases at launch and every few hours. When there's a new version, it shows what's new and asks: **Install Update**, **Remind Me Later** or **Skip This Version**. Installing downloads the DMG, verifies it against the release's SHA-256 checksum, checks that it holds holo.connect at that version, replaces the app and relaunches. You can also choose **holo.connect › Check for Updates…**, or turn automatic checks off in **Settings › General**. If holo.connect can't write to the folder it's in, it opens the new DMG for you to drag into Applications.
 
 ## Set up your phone
 
@@ -128,7 +133,9 @@ The phone-side call audio helper ships prebuilt as `Resources/holo-call-audio.ja
 
 ### Releases
 
-Every push to `main` runs [`.github/workflows/release.yml`](.github/workflows/release.yml) on GitHub's macOS runners. It builds a universal app, packages the DMG and publishes a new release `v<version>.<run number>` with the DMG and its SHA-256 checksum. Bump `CFBundleShortVersionString` in `Resources/Info.plist` to change the version series.
+Every push to `main` runs [`.github/workflows/release.yml`](.github/workflows/release.yml) on GitHub's macOS runners. It builds a universal app, packages the DMG and publishes a new release `v<version>.<run number>` with the DMG, its SHA-256 checksum, and the commit titles since the previous release as **What's new**. Installed copies pick it up through the in-app updater. Bump `CFBundleShortVersionString` in `Resources/Info.plist` to change the version series.
+
+Local builds are versioned `1.0` and count as development builds. They don't check for updates automatically, but **Check for Updates…** works. To try the updater on a copy, without touching your installed app, run `open -n <copy>.app --args -demo YES -updateSelfTest prompt`, or `install` to update it without asking.
 
 ### Project layout
 

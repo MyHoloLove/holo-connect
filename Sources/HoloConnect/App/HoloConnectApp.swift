@@ -58,6 +58,10 @@ struct HoloConnectCommands: Commands {
     let model: AppModel
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") { model.updater.checkNow() }
+        }
+
         CommandMenu("Phone") {
             Button("Mirror Screen") {
                 if let device = model.device { model.mirror.start(.screen, on: device) }
