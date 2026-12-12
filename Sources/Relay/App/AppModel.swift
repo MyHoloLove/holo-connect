@@ -121,6 +121,9 @@ final class AppModel {
         case "photos": select(.photos)
         case "files": select(.location(.downloads))
         case "wireless": select(.wireless)
+        case "messages": select(.messages)
+        case "calls": select(.calls)
+        case "notifications": select(.notifications)
         default: break
         }
     }

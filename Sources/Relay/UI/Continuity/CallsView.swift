@@ -12,7 +12,6 @@ struct CallsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HandsFreeCard(link: continuity.handsFree, phoneName: device.name)
             if !continuity.callState.isIdle { activeCallBanner }
             HStack(spacing: 0) {
                 dialPad
@@ -20,6 +19,8 @@ struct CallsView: View {
                     .frame(maxHeight: .infinity)
                 Divider()
                 VStack(spacing: 0) {
+                    CallSetupCard(device: device)
+                        .padding([.horizontal, .top], 12)
                     Picker("", selection: $tab) {
                         Text("Recents").tag("recents")
                         Text("Contacts").tag("contacts")
@@ -36,6 +37,19 @@ struct CallsView: View {
         .navigationSubtitle(device.name)
         .task(id: device.id) {
             if continuity.callLog.isEmpty { await continuity.refreshCallLog() }
+        }
+        .task(id: device.id) {
+            // Keep the calling setup checklist live while this tab is open.
+            while !Task.isCancelled {
+                await continuity.refreshCallSetup()
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+        .sheet(isPresented: Binding(
+            get: { continuity.bluetoothSetup.isPairing },
+            set: { if !$0 { continuity.bluetoothSetup.cancelPairing() } }
+        )) {
+            PairingSheet(setup: continuity.bluetoothSetup, phoneName: device.name)
         }
     }
 
@@ -169,76 +183,151 @@ struct CallsView: View {
     }
 }
 
-/// Explains and controls "talk on this Mac" (Bluetooth hands-free).
-struct HandsFreeCard: View {
-    let link: HandsFreeLink
+/// "Talk on calls from this Mac": a live checklist that sets up Bluetooth, pairing and the
+/// hands-free connection from inside Relay. Collapses to a slim bar once everything is ready.
+struct CallSetupCard: View {
+    @Environment(AppModel.self) private var model
+    let device: Device
+
+    var body: some View {
+        let continuity = model.continuity
+        let setup = continuity.bluetoothSetup
+        let link = continuity.handsFree
+        @Bindable var handsFree = continuity.handsFree
+
+        if link.status == .connected {
+            HStack(spacing: 10) {
+                Image(systemName: "laptopcomputer").foregroundStyle(.green)
+                Text("Calls use this Mac’s microphone and speakers").font(.callout.weight(.medium)).lineLimit(1)
+                Spacer(minLength: 8)
+                Toggle("", isOn: $handsFree.enabled).labelsHidden().toggleStyle(.switch).controlSize(.small)
+                    .help("Talk on calls from this Mac")
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.green.opacity(0.12)))
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Talk on calls from this Mac").font(.headline)
+                    Spacer()
+                    Toggle("", isOn: $handsFree.enabled).labelsHidden().toggleStyle(.switch).controlSize(.small)
+                }
+                if handsFree.enabled {
+                    SetupStepRow(title: "Bluetooth on this Mac", done: setup.macBluetoothOn, busy: setup.turningOnMac) {
+                        Button("Turn On") { setup.turnOnMacBluetooth() }
+                    }
+                    SetupStepRow(title: "Relay can use Bluetooth", done: setup.permission == .allowed, busy: false,
+                                 note: setup.permission == .denied ? "Turned off in Privacy & Security" : nil) {
+                        if setup.permission == .denied {
+                            Button("Open Settings") { BluetoothSetup.openBluetoothPrivacySettings() }
+                        } else {
+                            Text("Click Allow when asked").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    SetupStepRow(title: "Bluetooth on \(device.name)", done: setup.phoneBluetoothOn == true, busy: setup.turningOnPhone) {
+                        Button("Turn On") { Task { await continuity.turnOnPhoneBluetooth() } }
+                    }
+                    SetupStepRow(title: "Paired with this Mac", done: setup.paired, busy: setup.isPairing,
+                                 note: failure(setup.pairPhase)) {
+                        Button("Pair") { setup.dismissFailure(); continuity.pairPhone() }
+                            .disabled(!setup.macBluetoothOn || setup.phoneBluetoothOn != true || continuity.phoneBluetoothAddress == nil)
+                    }
+                    SetupStepRow(title: "Connected for calls", done: false, busy: link.status == .connecting,
+                                 note: connectionNote(link.status)) {
+                        Button("Connect") { link.reconnect() }
+                            .disabled(!setup.paired || !setup.macBluetoothOn)
+                    }
+                } else {
+                    Text("Turn on to answer and make calls with this Mac’s microphone and speakers.")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+            .padding(14)
+            .modifier(CardBackground(radius: 14))
+        }
+    }
+
+    private func failure(_ phase: BluetoothSetup.PairPhase) -> String? {
+        if case .failed(let message) = phase { return message }
+        return nil
+    }
+
+    private func connectionNote(_ status: HandsFreeLink.Status) -> String? {
+        if case .unavailable(let message) = status { return message }
+        return nil
+    }
+}
+
+private struct SetupStepRow<Action: View>: View {
+    let title: String
+    let done: Bool
+    let busy: Bool
+    var note: String?
+    @ViewBuilder var action: Action
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Group {
+                if done {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                } else if busy {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "circle").foregroundStyle(.tertiary)
+                }
+            }
+            .frame(width: 18)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.callout).foregroundStyle(done ? Color.secondary : Color.primary).lineLimit(1)
+                if let note {
+                    Text(note).font(.caption).foregroundStyle(.orange).lineLimit(2)
+                }
+            }
+            Spacer(minLength: 8)
+            if !done && !busy { action.controlSize(.small) }
+        }
+    }
+}
+
+/// Shows the pairing code so it can be checked against the phone.
+struct PairingSheet: View {
+    let setup: BluetoothSetup
     let phoneName: String
 
     var body: some View {
-        HStack(spacing: 12) {
-            IconBadge(symbol: icon, color: color, size: 30)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.callout.weight(.semibold))
-                Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer()
-            switch link.status {
-            case .connecting:
-                ProgressView().controlSize(.small)
-            case .bluetoothOff, .notPaired, .unavailable:
-                Button("Bluetooth Settings…") {
-                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Bluetooth-Settings.extension")!)
+        VStack(spacing: 18) {
+            Image(systemName: "dot.radiowaves.left.and.right")
+                .font(.system(size: 34))
+                .foregroundStyle(.tint)
+            switch setup.pairPhase {
+            case .confirm(let code):
+                Text("Pair with \(phoneName)").font(.title2.weight(.semibold))
+                Text(code.map(String.init).joined(separator: " "))
+                    .font(.system(size: 40, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                Text("Make sure \(phoneName) shows the same code, then click Pair here and tap Pair on your phone.")
+                    .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(width: 340)
+                HStack {
+                    Button("Cancel", role: .cancel) { setup.cancelPairing() }
+                    Button("Pair") { setup.confirmCode() }
+                        .keyboardShortcut(.defaultAction)
+                        .prominentStyle()
                 }
-                Button("Try Again") { link.reconnect() }
-            case .off:
-                Button("Turn On") { link.enabled = true }
-            case .connected:
-                if let battery = link.battery {
-                    Label("\(battery * 20)%", systemImage: "battery.75percent").font(.caption).foregroundStyle(.secondary)
-                }
+            case .waitingForPhone:
+                Text("Tap Pair on your phone").font(.title2.weight(.semibold))
+                ProgressView()
+                Text("\(phoneName) is asking to pair with this Mac.").foregroundStyle(.secondary)
+                Button("Cancel", role: .cancel) { setup.cancelPairing() }
+            default:
+                Text("Connecting to \(phoneName)…").font(.title2.weight(.semibold))
+                ProgressView()
+                Text("Keep your phone unlocked and nearby.").foregroundStyle(.secondary)
+                Button("Cancel", role: .cancel) { setup.cancelPairing() }
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 10)
-        .background(color.opacity(0.08))
-    }
-
-    private var title: String {
-        switch link.status {
-        case .connected: "Calls use this Mac’s microphone and speakers"
-        case .connecting: "Connecting to \(phoneName) over Bluetooth…"
-        case .bluetoothOff: "Turn on Bluetooth to talk on calls from this Mac"
-        case .notPaired: "Pair \(phoneName) with this Mac to talk on calls here"
-        case .off: "Talking on calls from this Mac is off"
-        case .unavailable: "Couldn’t connect for calls"
-        }
-    }
-
-    private var detail: String {
-        switch link.status {
-        case .connected: "Answer or place a call in Relay and talk right here. Move the call back to the phone anytime."
-        case .connecting: "This takes a few seconds."
-        case .bluetoothOff: "Relay connects to your phone like a headset, the same way Link to Windows does."
-        case .notPaired: "Open Bluetooth settings on this Mac, choose \(phoneName), and confirm the code on both devices."
-        case .off: "Turn it on to answer and make calls with your Mac’s microphone and speakers."
-        case .unavailable(let message): message
-        }
-    }
-
-    private var icon: String {
-        switch link.status {
-        case .connected: "laptopcomputer"
-        case .connecting: "antenna.radiowaves.left.and.right"
-        default: "exclamationmark.triangle.fill"
-        }
-    }
-
-    private var color: Color {
-        switch link.status {
-        case .connected: .green
-        case .connecting, .off: .blue
-        default: .orange
-        }
+        .padding(28)
+        .frame(width: 420)
     }
 }
 
