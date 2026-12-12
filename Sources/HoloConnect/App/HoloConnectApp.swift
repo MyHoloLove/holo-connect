@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Also makes `swift run` behave like a real app (Dock icon, focus).
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
+        if UserDefaults.standard.bool(forKey: "callAudioSelfTest") { CallAudioEngine.runSelfTest() }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

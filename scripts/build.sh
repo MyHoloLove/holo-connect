@@ -35,6 +35,8 @@ xcrun vtool -set-build-version macos 14.0 "$SDK_VERSION" -replace -output "$APP/
 mv "$APP/Contents/MacOS/HoloConnect.tmp" "$APP/Contents/MacOS/HoloConnect"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# The phone-side call audio helper (built by scripts/build-call-helper.sh).
+cp Resources/holo-call-audio.jar "$APP/Contents/Resources/holo-call-audio.jar"
 
 PLIST="$APP/Contents/Info.plist"
 if [[ -n "${VERSION:-}" ]]; then

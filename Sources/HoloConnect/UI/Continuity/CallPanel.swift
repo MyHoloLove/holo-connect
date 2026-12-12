@@ -16,20 +16,20 @@ final class CallPanelController {
         model.mode = .incoming
         model.name = name
         model.detail = detail
-        model.handsFree = nil
+        model.audio = nil
         model.answer = { [weak self] in self?.answer() }
         model.decline = { [weak self] in self?.decline() }
         present()
         startRinging()
     }
 
-    func showActive(name: String, since: Date, handsFree: HandsFreeLink?, end: @escaping () -> Void,
+    func showActive(name: String, since: Date, audio: CallAudioRoute, end: @escaping () -> Void,
                     toggleAudio: @escaping () -> Void) {
         stopRinging()
         model.mode = .active(since: since)
         model.name = name
-        model.handsFree = handsFree?.isReady == true ? handsFree : nil
-        model.detail = model.handsFree == nil ? "Talk on your phone or its earbuds" : ""
+        model.audio = audio
+        model.detail = ""
         model.decline = end
         model.toggleAudio = toggleAudio
         present()
@@ -85,7 +85,7 @@ final class CallPanelModel {
     var mode: Mode = .incoming
     var name = ""
     var detail = ""
-    var handsFree: HandsFreeLink?
+    var audio: CallAudioRoute?
     @ObservationIgnored var answer: () -> Void = {}
     @ObservationIgnored var toggleAudio: () -> Void = {}
     @ObservationIgnored var decline: () -> Void = {}
@@ -108,10 +108,10 @@ struct CallPanelView: View {
                             .font(.subheadline.monospacedDigit())
                             .foregroundStyle(.green)
                     }
-                    if let handsFree = model.handsFree {
-                        Label(handsFree.audioOnMac ? "On this Mac" : "On your phone",
-                              systemImage: handsFree.audioOnMac ? "laptopcomputer" : "smartphone")
+                    if let audio = model.audio {
+                        Label(Self.where(audio.state), systemImage: audio.isOnMac ? "laptopcomputer" : "smartphone")
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            .help(audio.failure ?? "")
                     } else {
                         Text(model.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
@@ -122,12 +122,14 @@ struct CallPanelView: View {
                 CallCircleButton(symbol: "phone.down.fill", color: .red, help: "Decline") { model.decline() }
                 CallCircleButton(symbol: "phone.fill", color: .green, help: "Answer") { model.answer() }
             } else {
-                if let handsFree = model.handsFree {
-                    CallCircleButton(symbol: handsFree.micMuted ? "mic.slash.fill" : "mic.fill",
-                                     color: handsFree.micMuted ? .orange : Color(white: 0.45),
-                                     help: handsFree.micMuted ? "Unmute" : "Mute", size: 40) { handsFree.micMuted.toggle() }
-                    CallCircleButton(symbol: handsFree.audioOnMac ? "smartphone" : "laptopcomputer", color: .blue,
-                                     help: handsFree.audioOnMac ? "Move call to phone" : "Move call to this Mac", size: 40) { model.toggleAudio() }
+                if let audio = model.audio {
+                    if audio.state == .live {
+                        CallCircleButton(symbol: audio.micMuted ? "mic.slash.fill" : "mic.fill",
+                                         color: audio.micMuted ? .orange : Color(white: 0.45),
+                                         help: audio.micMuted ? "Unmute" : "Mute", size: 40) { audio.micMuted.toggle() }
+                    }
+                    CallCircleButton(symbol: audio.isOnMac ? "smartphone" : "laptopcomputer", color: .blue,
+                                     help: audio.isOnMac ? "Move call to phone" : "Move call to this Mac", size: 40) { model.toggleAudio() }
                 }
                 CallCircleButton(symbol: "phone.down.fill", color: .red, help: "End Call") { model.decline() }
             }
@@ -136,6 +138,15 @@ struct CallPanelView: View {
         .padding(.vertical, 14)
         .frame(width: 400, height: 104)
         .glassBackground(in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+
+    static func `where`(_ state: CallAudioRoute.State) -> String {
+        switch state {
+        case .live: "On this Mac"
+        case .starting: "Moving to this Mac…"
+        case .failed: "On your phone (couldn’t move it)"
+        case .off: "On your phone"
+        }
     }
 
     static func duration(_ seconds: TimeInterval) -> String {

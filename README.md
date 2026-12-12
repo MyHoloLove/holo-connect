@@ -28,7 +28,7 @@ answer calls, send messages and share your clipboard. A native macOS app that fe
 - **Camera.** View your phone's camera live.
 
 ### Phone Link–style continuity
-- **Calls.** An incoming-call alert with Answer and Decline, a dial pad, recents and contacts. With Bluetooth, **talk on calls with your Mac's microphone and speakers**.
+- **Calls.** An incoming-call alert with Answer and Decline, a dial pad, recents and contacts. **Talk on calls with your Mac's microphone and speakers**, with echo cancellation (Android 13+).
 - **Messages.** Your SMS conversations in an iMessage-style view; reply and start new conversations from your Mac.
 - **Notifications.** Your phone's notifications in holo.connect and as native macOS notifications; click one to open the app.
 - **Universal clipboard.** Copy on your Mac, paste on your phone, and the other way round. Items marked private by password managers are never shared.
@@ -81,7 +81,7 @@ holo.connect recognizes a phone that's plugged in with USB debugging off, and sh
 
 **Go wireless (optional):** open **Wireless** in holo.connect and scan the QR code from **Developer options › Wireless debugging › Pair device with QR code** (Android 11+), or click **Switch** to move a USB-connected phone to Wi‑Fi.
 
-**Talk on calls from your Mac (optional):** turn on Bluetooth on your Mac and pair your phone with it. holo.connect then connects as a hands-free device, the same way a headset does, so you can answer, place and talk on calls from your Mac.
+**Talk on calls from your Mac:** calls you place or answer in holo.connect play through your Mac's speakers and use its microphone (Android 13 or later; allow microphone access the first time). For a call you picked up on the phone, click **Move call to this Mac** in the call alert. Pairing the phone over Bluetooth in **Calls** is optional and adds dialing, answering and caller ID through the hands-free link.
 
 ## Keyboard shortcuts
 
@@ -106,7 +106,8 @@ Everything stays between your Mac and your phone, with no cloud, account or comp
 - **Device access** uses `adb`, over USB or Wi‑Fi.
 - **Mirroring** runs scrcpy's server on the phone. holo.connect implements its protocol natively and decodes the H.264 video with VideoToolbox, then draws it in its own windows.
 - **Clipboard sync** keeps a lightweight scrcpy control channel open in the background (no video, and the phone's screen stays off).
-- **Calls with audio** use the Mac's Bluetooth hands-free profile (`IOBluetoothHandsFreeDevice`).
+- **Call audio** travels over the adb connection, not Bluetooth: current macOS refuses the Bluetooth voice link (SCO) for apps. A small helper ([`android/call-audio`](android/call-audio)) runs on the phone as the shell user, which on Android 13+ holds `CALL_AUDIO_INTERCEPTION`. It records the other party through call redirection and plays the Mac's microphone into the call, as 16 kHz PCM. On the Mac, `AVAudioEngine` with voice processing cancels echo.
+- **Bluetooth hands-free** (`IOBluetoothHandsFreeDevice`) is used for call control: dialing, answering and call status. holo.connect works around two macOS issues here: pairing confirmations go through CoreBluetooth's pairing agent, and the phone's hands-free RFCOMM channel, which IOBluetooth misreads, is corrected.
 - **App icons** are read from each app's APK on the phone: adaptive icons, vector drawables and bitmaps are rendered on the Mac and cached.
 
 ## Build from source
@@ -123,6 +124,8 @@ cd holo-connect && scripts/build.sh release --open
 
 `scripts/make-dmg.sh` builds the DMG into `build/` (`UNIVERSAL=1` for Apple silicon + Intel). To preview the UI without a phone, run `open build/holo.connect.app --args -demo YES`.
 
+The phone-side call audio helper ships prebuilt as `Resources/holo-call-audio.jar`. After changing [`android/call-audio`](android/call-audio), rebuild it with `scripts/build-call-helper.sh` (needs a JDK 17+ and the Android SDK's `d8` and a platform `android.jar`).
+
 ### Releases
 
 Every push to `main` runs [`.github/workflows/release.yml`](.github/workflows/release.yml) on GitHub's macOS runners. It builds a universal app, packages the DMG and publishes a new release `v<version>.<run number>` with the DMG and its SHA-256 checksum. Bump `CFBundleShortVersionString` in `Resources/Info.plist` to change the version series.
@@ -135,11 +138,12 @@ Sources/HoloConnect/
   Core/                adb wrapper, devices, transfers, wireless pairing, libraries
   Core/APK/            Android binary XML / resources.arsc readers, icon renderer
   Core/Mirror/         scrcpy protocol client, H.264 + audio decoding, touch translation
-  Core/Continuity/     Clipboard bridge, messages, calls, notifications, Bluetooth hands-free
+  Core/Continuity/     Clipboard bridge, messages, calls, call audio, notifications, Bluetooth hands-free
   UI/                  SwiftUI screens (Overview, Files, Photos, Apps, Mirroring, Wireless…)
   UI/Mirror/           Mirror window, launcher and Dock
   UI/Continuity/       Messages, Calls, Notifications, call alert
-scripts/               build.sh, make-dmg.sh, make-icon.swift
+android/call-audio/    Phone-side call audio helper (Java, run with app_process)
+scripts/               build.sh, make-dmg.sh, build-call-helper.sh, make-icon.swift
 ```
 
 ## Troubleshooting
@@ -148,11 +152,11 @@ scripts/               build.sh, make-dmg.sh, make-icon.swift
 - **Phone not found:** unplug and reconnect, unlock the phone, and accept the USB debugging prompt. **Settings › Advanced › Restart ADB Server** can help.
 - **Desktop Mode is black on some phones:** some launchers leave the extra screen empty. Use holo.connect’s app grid (it opens automatically) or the Dock.
 - **Sending SMS** uses Android's built-in SMS service and is matched to Android 16. If your phone rejects it, holo.connect shows the error.
-- **Call audio** on the Mac needs the phone paired over Bluetooth; otherwise calls are controlled from the Mac but you talk on the phone.
+- **Call audio stays on the phone:** call audio on the Mac needs Android 13 or later, a phone whose audio hardware allows call redirection, and microphone access for holo.connect (**System Settings › Privacy & Security › Microphone**). The call alert shows why when it can't move the call. Details are in `~/Library/Logs/holo.connect/handsfree.log`.
 
 ## Acknowledgements
 
-holo.connect builds on [scrcpy](https://github.com/Genymobile/scrcpy) by Genymobile and Android Platform Tools by Google. holo.connect is an independent project and isn't affiliated with Apple, Google, Microsoft or Xiaomi.
+holo.connect builds on [scrcpy](https://github.com/Genymobile/scrcpy) by Genymobile and Android Platform Tools by Google. Carrying call audio through the phone's shell user follows the approach of [NectarLink](https://github.com/thtbee/nectarlink). holo.connect is an independent project and isn't affiliated with Apple, Google, Microsoft or Xiaomi.
 
 ## License
 

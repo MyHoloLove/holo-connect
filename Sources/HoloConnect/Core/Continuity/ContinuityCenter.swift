@@ -29,6 +29,8 @@ final class ContinuityCenter: NSObject {
     private(set) var contactBook = ContactBook()
     /// Talk on calls from the Mac (Bluetooth hands-free).
     let handsFree = HandsFreeLink()
+    /// The call's sound on the Mac's microphone and speakers (over USB or Wi-Fi).
+    let callAudio = CallAudioRoute()
     /// Turning Bluetooth on, permission and pairing, for talking on calls from the Mac.
     let bluetoothSetup = BluetoothSetup()
     private(set) var phoneBluetoothAddress: String?
@@ -55,6 +57,8 @@ final class ContinuityCenter: NSObject {
 
     @ObservationIgnored private let clipboard = ClipboardBridge()
     @ObservationIgnored private let callPanel = CallPanelController()
+    /// The current call was placed or answered here, so its sound belongs on the Mac.
+    @ObservationIgnored private var callAudioWanted = false
     @ObservationIgnored private var adb: ADB?
     @ObservationIgnored private var serial: String?
     @ObservationIgnored private var deviceID: String?
@@ -194,10 +198,11 @@ final class ContinuityCenter: NSObject {
         }
     }
 
-    /// Places a call. With the Bluetooth link the audio is on the Mac; otherwise on the phone.
+    /// Places a call, with its sound on the Mac.
     func call(_ number: String) {
         let digits = number.filter { $0.isNumber || "+*#".contains($0) }
         guard !digits.isEmpty else { return }
+        callAudioWanted = true
         if handsFree.isReady {
             handsFree.dial(digits)
             return
@@ -206,8 +211,9 @@ final class ContinuityCenter: NSObject {
         Task { try? await PhoneData.dial(adb, serial: serial, number: digits) }
     }
 
-    /// Answers. With the Bluetooth link the call is picked up on the Mac.
+    /// Answers, with the call's sound on the Mac.
     func answerCall() {
+        callAudioWanted = true
         if handsFree.isReady {
             handsFree.answer()
             return
@@ -226,10 +232,20 @@ final class ContinuityCenter: NSObject {
         Task { await PhoneData.endCall(adb, serial: serial) }
     }
 
-    /// Moves the current call's audio between the Mac and the phone.
+    /// Moves the current call's sound between the Mac and the phone.
     func toggleCallAudio() {
-        guard handsFree.isReady else { return }
-        handsFree.audioOnMac ? handsFree.moveAudioToPhone() : handsFree.moveAudioToMac()
+        if callAudio.isOnMac {
+            callAudioWanted = false
+            callAudio.stop()
+        } else {
+            callAudioWanted = true
+            startCallAudio()
+        }
+    }
+
+    private func startCallAudio() {
+        guard let adb, let serial, !callState.isIdle else { return }
+        callAudio.start(adbPath: adb.path, serial: serial)
     }
 
     func displayName(for number: String) -> String {
@@ -249,15 +265,18 @@ final class ContinuityCenter: NSObject {
             callPanel.showIncoming(name: callerName(number), detail: number.isEmpty ? "Incoming call" : number)
         case .active(let number):
             callStartedAt = Date()
+            if callAudioWanted { startCallAudio() }
             if callAlertsEnabled {
                 let name = number.isEmpty ? lastDialedName() : callerName(number)
-                callPanel.showActive(name: name, since: callStartedAt ?? Date(), handsFree: handsFree,
+                callPanel.showActive(name: name, since: callStartedAt ?? Date(), audio: callAudio,
                                      end: { [weak self] in self?.endCall() },
                                      toggleAudio: { [weak self] in self?.toggleCallAudio() })
             }
         case .idle:
             callPanel.hide()
             callStartedAt = nil
+            callAudioWanted = false
+            callAudio.stop()
             if previous != .idle {
                 try? await Task.sleep(for: .seconds(1))
                 await refreshCallLog()
