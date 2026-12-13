@@ -12,21 +12,11 @@ struct WirelessView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Go Wireless").font(.system(size: 32, weight: .bold))
-                    Text("Use your phone without a cable. Your phone and Mac need to be on the same Wi‑Fi network.")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
-                }
+            VStack(alignment: .leading, spacing: 20) {
+                header
                 HStack(alignment: .top, spacing: 16) {
                     qrCard.frame(width: 340)
-                    VStack(spacing: 16) {
-                        if let device { currentDeviceCard(device) }
-                        codeCard
-                        connectCard
-                        if !pairing.nearby.isEmpty { nearbyCard }
-                    }
+                    otherWays
                 }
                 if let message = pairing.message {
                     HStack(spacing: 8) {
@@ -38,11 +28,14 @@ struct WirelessView: View {
                     .transition(.opacity)
                 }
             }
-            .padding(32)
-            .frame(maxWidth: 960)
+            .padding(.horizontal, 28)
+            .padding(.top, 6)
+            .padding(.bottom, 28)
+            .frame(maxWidth: 980)
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Wireless")
+        .hidesToolbarTitle()
         .task {
             if let adb = model.adb, pairing.phase == .idle || isFinished {
                 pairing.beginQRPairing(adb: adb)
@@ -62,8 +55,8 @@ struct WirelessView: View {
 
     private var qrCard: some View {
         VStack(spacing: 18) {
-            HStack {
-                IconBadge(symbol: "qrcode", color: .blue, size: 30)
+            HStack(spacing: 12) {
+                TintedIcon(symbol: "qrcode", tint: .blue, size: 32)
                 Text("Pair with QR Code").font(.headline)
                 Spacer()
             }
@@ -129,51 +122,38 @@ struct WirelessView: View {
         .frame(minHeight: 22)
     }
 
-    // MARK: Other methods
+    // MARK: Header
 
-    private func currentDeviceCard(_ device: Device) -> some View {
-        HStack(spacing: 14) {
-            IconBadge(symbol: device.isWireless ? "wifi" : "cable.connector", color: device.isWireless ? .green : .blue, size: 34)
-            VStack(alignment: .leading, spacing: 2) {
-                if device.isWireless && !device.isUSB {
-                    Text("\(device.name) is on Wi‑Fi").font(.headline)
-                    Text(device.serial).font(.caption).foregroundStyle(.secondary)
-                } else {
-                    Text("Switch \(device.name) to Wi‑Fi").font(.headline)
-                    Text("Keep working after you unplug the cable. Works on any Android version.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
-            if device.isWireless {
+    private var header: some View {
+        let onWiFi = device?.isWireless == true
+        return PageHeader(symbol: "wifi", tint: .blue, title: "Wireless",
+                          subtitle: onWiFi ? nil : "Use your phone without a cable. Your phone and Mac need to be on the same Wi‑Fi network.",
+                          status: onWiFi ? ("Connected over Wi‑Fi\(device.map { " · \($0.serial)" } ?? "")", .green) : nil) {
+            if let device, device.isWireless {
                 Button("Disconnect") {
                     if let adb = model.adb { pairing.disconnectWireless(device, adb: adb) }
                 }
                 .glassStyle()
             }
-            if device.isUSB && !device.isWireless {
+            if let device, device.isUSB && !device.isWireless {
                 Button {
                     if let adb = model.adb { pairing.switchToWiFi(device, adb: adb) }
                 } label: {
-                    if pairing.isBusy { ProgressView().controlSize(.small) } else { Text("Switch") }
+                    if pairing.isBusy { ProgressView().controlSize(.small) } else { Label("Switch to Wi‑Fi", systemImage: "wifi") }
                 }
                 .prominentStyle()
                 .disabled(pairing.isBusy || device.info.wifiIP == nil)
-                .help(device.info.wifiIP == nil ? "Connect your phone to Wi‑Fi first" : "Connect over Wi‑Fi at \(device.info.wifiIP!)")
+                .help(device.info.wifiIP == nil ? "Connect your phone to Wi‑Fi first" : "Keep working after you unplug the cable (\(device.info.wifiIP!))")
             }
         }
-        .card()
     }
 
-    private var codeCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                IconBadge(symbol: "number", color: .purple, size: 30)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Pair with Code").font(.headline)
-                    Text("Wireless debugging › Pair device with pairing code").font(.caption).foregroundStyle(.secondary)
-                }
-            }
+    // MARK: Other ways
+
+    private var otherWays: some View {
+        RowGroup("Other Ways to Connect") {
+            IconRow(symbol: "number", tint: .purple, title: "Pair with Code",
+                    subtitle: "Wireless debugging › Pair device with pairing code", divider: false)
             HStack(spacing: 8) {
                 TextField("IP address & port", text: $pairAddress, prompt: Text("192.168.1.20:37155"))
                 TextField("Code", text: $pairCode, prompt: Text("123456"))
@@ -185,19 +165,13 @@ struct WirelessView: View {
                 .glassStyle()
             }
             .textFieldStyle(.roundedBorder)
-        }
-        .card()
-    }
+            .padding(.leading, 64)
+            .padding(.trailing, 18)
+            .padding(.bottom, 12)
+            Divider().padding(.leading, 64).padding(.trailing, 18)
 
-    private var connectCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                IconBadge(symbol: "network", color: .teal, size: 30)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Connect to Address").font(.headline)
-                    Text("For a phone that’s already paired").font(.caption).foregroundStyle(.secondary)
-                }
-            }
+            IconRow(symbol: "network", tint: .teal, title: "Connect to Address",
+                    subtitle: "For a phone that’s already paired", divider: false)
             HStack(spacing: 8) {
                 TextField("IP address", text: $connectAddress, prompt: Text("192.168.1.20:5555"))
                     .textFieldStyle(.roundedBorder)
@@ -206,29 +180,23 @@ struct WirelessView: View {
                     .disabled(connectAddress.isEmpty || pairing.isBusy)
                     .glassStyle()
             }
-        }
-        .card()
-    }
+            .padding(.leading, 64)
+            .padding(.trailing, 18)
+            .padding(.bottom, 12)
 
-    private var nearbyCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Nearby Phones").font(.headline)
-            ForEach(pairing.nearby) { service in
-                HStack {
-                    Image(systemName: "smartphone").foregroundStyle(.secondary)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(service.name).lineLimit(1)
-                        Text(service.address).font(.caption).foregroundStyle(.secondary)
+            if !pairing.nearby.isEmpty {
+                Divider().padding(.leading, 64).padding(.trailing, 18)
+                ForEach(pairing.nearby) { service in
+                    IconRow(symbol: "smartphone", tint: .green, title: service.name, subtitle: service.address,
+                            divider: service.id != pairing.nearby.last?.id) {
+                        Button("Connect") {
+                            if let adb = model.adb { pairing.connect(address: service.address, adb: adb) }
+                        }
+                        .glassStyle()
                     }
-                    Spacer()
-                    Button("Connect") {
-                        if let adb = model.adb { pairing.connect(address: service.address, adb: adb) }
-                    }
-                    .glassStyle()
                 }
             }
         }
-        .card()
     }
 
     private func connect() {

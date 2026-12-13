@@ -31,6 +31,34 @@ struct AppsView: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            PageHeader(symbol: "square.grid.3x3.fill", tint: .purple, title: "Apps",
+                       subtitle: "\(apps.count) apps on \(device.name)") {
+                Picker("Show", selection: $showSystem) {
+                    Text("Downloaded").tag(false)
+                    Text("All").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help("Show downloaded apps or all apps")
+                SearchField(text: $search, prompt: "Search Apps")
+                    .frame(width: 180)
+                Button { chooseAPK() } label: {
+                    Label("Install APK…", systemImage: "shippingbox")
+                        .labelStyle(.iconOnly)
+                }
+                .glassStyle()
+                .help("Install an APK file on your phone")
+                Button { reload() } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .glassStyle()
+                .help("Refresh")
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 6)
+            .padding(.bottom, 12)
         Group {
             if library.isLoading && library.apps.isEmpty {
                 ProgressView("Loading Apps…").frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -50,28 +78,11 @@ struct AppsView: View {
                 grid
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
         .navigationTitle("Apps")
         .navigationSubtitle("\(apps.count) apps")
-        .searchable(text: $search, placement: .toolbar, prompt: "Search Apps")
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Picker("Show", selection: $showSystem) {
-                    Text("Downloaded").tag(false)
-                    Text("All").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .help("Show downloaded apps or all apps")
-            }
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button { chooseAPK() } label: {
-                    Label("Install APK", systemImage: "shippingbox")
-                }
-                .help("Install an APK file on your phone")
-                Button { reload() } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
-            }
-        }
+        .hidesToolbarTitle()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let selected {
                 actionBar(for: selected)

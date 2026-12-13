@@ -10,36 +10,55 @@ struct CallsView: View {
 
     private var continuity: ContinuityCenter { model.continuity }
 
+    private var callStatus: (text: String, color: Color) {
+        if device.info.sdk > 0 && device.info.sdk < 33 {
+            return ("Call audio on the Mac needs Android 13 or later", .orange)
+        }
+        return ("Ready · calls use this Mac’s microphone and speakers", .green)
+    }
+
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 16) {
+            PageHeader(symbol: "phone.fill", tint: .green, title: "Calls", status: callStatus)
             if !continuity.callState.isIdle { activeCallBanner }
-            HStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 16) {
                 dialPad
-                    .frame(width: 330)
+                    .frame(width: 320)
                     .frame(maxHeight: .infinity)
-                Divider()
-                VStack(spacing: 0) {
+                    .background(.quinary, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                VStack(spacing: 16) {
                     CallSetupCard(device: device)
-                        .padding([.horizontal, .top], 12)
-                    Picker("", selection: $tab) {
-                        Text("Recents").tag("recents")
-                        Text("Contacts").tag("contacts")
+                    VStack(spacing: 0) {
+                        HStack(spacing: 12) {
+                            Picker("", selection: $tab) {
+                                Text("Recents").tag("recents")
+                                Text("Contacts").tag("contacts")
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .frame(width: 200)
+                            Spacer(minLength: 8)
+                            SearchField(text: $search, prompt: "Search Contacts")
+                                .frame(maxWidth: 240)
+                        }
+                        .padding(12)
+                        Group {
+                            if tab == "recents" { recents } else { contactsList }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 240)
-                    .padding(12)
-                    Group {
-                        if tab == "recents" { recents } else { contactsList }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(.quinary, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
             }
         }
+        .padding(.horizontal, 22)
+        .padding(.top, 6)
+        .padding(.bottom, 22)
         .navigationTitle("Calls")
         .navigationSubtitle(device.name)
-        .searchable(text: $search, placement: .toolbar, prompt: "Search Contacts")
+        .hidesToolbarTitle()
         .onChange(of: search) { if !search.isEmpty { tab = "contacts" } }
         .task(id: device.id) {
             if continuity.callLog.isEmpty { await continuity.refreshCallLog() }
@@ -96,9 +115,6 @@ struct CallsView: View {
         .padding(.trailing, 8)
         .padding(.vertical, 8)
         .glassBackground(in: Capsule(), tint: Color.green.opacity(0.22))
-        .padding(.horizontal, 14)
-        .padding(.top, 10)
-        .padding(.bottom, 2)
     }
 
     // MARK: Dial pad
@@ -174,6 +190,7 @@ struct CallsView: View {
                     CallRecordRow(record: record) { continuity.call(record.number) }
                 }
                 .listStyle(.inset)
+                .scrollContentBackground(.hidden)
             }
         }
     }
@@ -198,12 +215,14 @@ struct CallsView: View {
                 .padding(.vertical, 2)
             }
             .listStyle(.inset)
+            .scrollContentBackground(.hidden)
         }
     }
 }
 
-/// "Talk on calls from this Mac": a live checklist that sets up Bluetooth, pairing and the
-/// hands-free connection from inside holo.connect. Collapses to a slim bar once everything is ready.
+/// Bluetooth calling: optional, adds dialing, answering and caller ID through the hands-free link
+/// (call audio itself goes over USB or Wi‑Fi). A live checklist that sets up Bluetooth, pairing
+/// and the connection from inside holo.connect, collapsing to one row once it's connected.
 struct CallSetupCard: View {
     @Environment(AppModel.self) private var model
     let device: Device
@@ -214,56 +233,65 @@ struct CallSetupCard: View {
         let link = continuity.handsFree
         @Bindable var handsFree = continuity.handsFree
 
-        if link.status == .connected {
-            HStack(spacing: 10) {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                Text("Calls use this Mac’s microphone and speakers").font(.callout.weight(.medium)).lineLimit(1)
-                Spacer(minLength: 8)
-                Toggle("", isOn: $handsFree.enabled).labelsHidden().toggleStyle(.switch).controlSize(.small)
-                    .help("Talk on calls from this Mac")
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .modifier(CardBackground(radius: 12))
-        } else {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Talk on calls from this Mac").font(.headline)
-                    Spacer()
-                    Toggle("", isOn: $handsFree.enabled).labelsHidden().toggleStyle(.switch).controlSize(.small)
+        RowGroup(title: "Bluetooth Calling") {
+            Toggle("", isOn: $handsFree.enabled).labelsHidden().toggleStyle(.switch).controlSize(.small)
+                .help("Dial, answer and see caller ID through Bluetooth")
+        } content: {
+            if !handsFree.enabled {
+                Text("Optional: dial, answer and see caller ID through Bluetooth. Call audio works without it.")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .padding(.horizontal, 18).padding(.vertical, 12)
+            } else if link.status == .connected {
+                IconRow(symbol: "checkmark.circle.fill", tint: .green, title: "Connected for calls",
+                        subtitle: "Dialing, answering and caller ID through Bluetooth", divider: false) {
+                    StatusBadge(text: "Connected")
                 }
-                if handsFree.enabled {
-                    SetupStepRow(title: "Bluetooth on this Mac", done: setup.macBluetoothOn, busy: setup.turningOnMac) {
+            } else {
+                IconRow(symbol: "dot.radiowaves.left.and.right", tint: .blue, title: "Bluetooth on this Mac") {
+                    step(done: setup.macBluetoothOn, busy: setup.turningOnMac) {
                         Button("Turn On") { setup.turnOnMacBluetooth() }
                     }
-                    SetupStepRow(title: "holo.connect can use Bluetooth", done: setup.permission == .allowed, busy: false,
-                                 note: setup.permission == .denied ? "Turned off in Privacy & Security" : nil) {
+                }
+                IconRow(symbol: "hand.raised.fill", tint: .indigo, title: "holo.connect can use Bluetooth",
+                        subtitle: setup.permission == .denied ? "Turned off in Privacy & Security" : nil) {
+                    step(done: setup.permission == .allowed, busy: false) {
                         if setup.permission == .denied {
                             Button("Open Settings") { BluetoothSetup.openBluetoothPrivacySettings() }
                         } else {
                             Text("Click Allow when asked").font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    SetupStepRow(title: "Bluetooth on \(device.name)", done: setup.phoneBluetoothOn == true, busy: setup.turningOnPhone) {
+                }
+                IconRow(symbol: "smartphone", tint: .green, title: "Bluetooth on \(device.name)") {
+                    step(done: setup.phoneBluetoothOn == true, busy: setup.turningOnPhone) {
                         Button("Turn On") { Task { await continuity.turnOnPhoneBluetooth() } }
                     }
-                    SetupStepRow(title: "Paired with this Mac", done: setup.paired, busy: setup.isPairing,
-                                 note: failure(setup.pairPhase)) {
+                }
+                IconRow(symbol: "link", tint: .orange, title: "Paired with this Mac", subtitle: failure(setup.pairPhase)) {
+                    step(done: setup.paired, busy: setup.isPairing) {
                         Button("Pair") { setup.dismissFailure(); continuity.pairPhone() }
                             .disabled(!setup.macBluetoothOn || setup.phoneBluetoothOn != true || continuity.phoneBluetoothAddress == nil)
                     }
-                    SetupStepRow(title: "Connected for calls", done: false, busy: link.status == .connecting,
-                                 note: connectionNote(link.status)) {
+                }
+                IconRow(symbol: "phone.connection.fill", tint: .teal, title: "Connected for calls",
+                        subtitle: connectionNote(link.status), divider: false) {
+                    step(done: false, busy: link.status == .connecting) {
                         Button("Connect") { link.reconnect() }
                             .disabled(!setup.paired || !setup.macBluetoothOn)
                     }
-                } else {
-                    Text("Turn on to answer and make calls with this Mac’s microphone and speakers.")
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }
             }
-            .padding(14)
-            .modifier(CardBackground(radius: 14))
+        }
+    }
+
+    @ViewBuilder
+    private func step<Action: View>(done: Bool, busy: Bool, @ViewBuilder action: () -> Action) -> some View {
+        if done {
+            StatusBadge(text: "Ready")
+        } else if busy {
+            ProgressView().controlSize(.small)
+        } else {
+            action().controlSize(.small).glassStyle()
         }
     }
 
@@ -275,37 +303,6 @@ struct CallSetupCard: View {
     private func connectionNote(_ status: HandsFreeLink.Status) -> String? {
         if case .unavailable(let message) = status { return message }
         return nil
-    }
-}
-
-private struct SetupStepRow<Action: View>: View {
-    let title: String
-    let done: Bool
-    let busy: Bool
-    var note: String?
-    @ViewBuilder var action: Action
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Group {
-                if done {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                } else if busy {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Image(systemName: "circle").foregroundStyle(.tertiary)
-                }
-            }
-            .frame(width: 18)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.callout).foregroundStyle(done ? Color.secondary : Color.primary).lineLimit(1)
-                if let note {
-                    Text(note).font(.caption).foregroundStyle(.orange).lineLimit(2)
-                }
-            }
-            Spacer(minLength: 8)
-            if !done && !busy { action.controlSize(.small).glassStyle() }
-        }
     }
 }
 

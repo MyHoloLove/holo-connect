@@ -41,10 +41,11 @@ answer calls, send messages and share your clipboard. A native macOS app that fe
 
 ### And
 - Wireless connection by **QR code**, pairing code, or one click to switch a USB connection to Wi‑Fi.
-- A Control Center–style **menu bar** panel with battery, mirroring, screenshots and file sending.
-- Live preview, battery, storage, screenshots, media and volume controls, and "open this link on my phone".
+- An **Overview dashboard**: a live preview of your phone, connection, battery and storage at a glance, a drop zone to send files, quick actions, media controls and recent activity (notifications, messages, calls, transfers).
+- A **sidebar** with your phone's card (screen, connection, battery and a menu of actions) and collapsible **Quick Controls**, plus a Control Center–style **menu bar** panel.
+- Screenshots, media and volume controls, and "open this link on my phone".
 - **Updates itself** from GitHub Releases: it asks before installing, then downloads, verifies and relaunches.
-- **A native Mac design**, built from Apple's own components: system gauges, grouped sections, toolbar search and empty states, with **Liquid Glass** controls on macOS 26 and later (glass dial pad, call buttons, media controls, quick actions, notification platters and message composer).
+- **A native Mac design** in light and dark mode: every screen opens with a header card (status and main actions), settings read as rows with tinted icons, and controls use **Liquid Glass** on macOS 26 and later (glass dial pad, call buttons, media and quick controls, quick actions, notification platters and message composer).
 
 <p align="center">
   <img src="docs/screenshots/mirroring.png" alt="Mirroring" width="49%">

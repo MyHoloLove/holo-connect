@@ -11,6 +11,39 @@ struct PhotosView: View {
     private var library: PhotoLibrary { model.photos }
 
     var body: some View {
+        VStack(spacing: 0) {
+            PageHeader(symbol: "photo.on.rectangle.angled", tint: .pink, title: "Photos", subtitle: subtitle) {
+                HStack(spacing: 6) {
+                    Image(systemName: "minus.magnifyingglass").foregroundStyle(.secondary)
+                    Slider(value: $tileSize, in: 90...280)
+                        .frame(width: 110)
+                        .controlSize(.small)
+                    Image(systemName: "plus.magnifyingglass").foregroundStyle(.secondary)
+                }
+                .help("Zoom")
+                .padding(.trailing, 4)
+                if selection.isEmpty {
+                    Button { save() } label: {
+                        Label("Save to Mac", systemImage: "square.and.arrow.down")
+                    }
+                    .glassStyle()
+                    .disabled(true)
+                } else {
+                    Button { save() } label: {
+                        Label("Save \(selection.count) to Mac", systemImage: "square.and.arrow.down")
+                    }
+                    .prominentStyle()
+                    .help("Save the selected photos to \(Preferences.downloadFolder.lastPathComponent)")
+                }
+                Button { reload() } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .glassStyle()
+                .help("Refresh")
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 6)
+            .padding(.bottom, 12)
         Group {
             if library.isLoading && library.photos.isEmpty {
                 ProgressView("Loading Photos…")
@@ -30,30 +63,11 @@ struct PhotosView: View {
                 grid
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
         .navigationTitle("Photos")
         .navigationSubtitle(subtitle)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                HStack(spacing: 6) {
-                    Image(systemName: "minus.magnifyingglass").foregroundStyle(.secondary)
-                    Slider(value: $tileSize, in: 90...280)
-                        .frame(width: 110)
-                    Image(systemName: "plus.magnifyingglass").foregroundStyle(.secondary)
-                }
-                .help("Zoom")
-            }
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button { save() } label: {
-                    Label("Save to Mac", systemImage: "square.and.arrow.down")
-                }
-                .disabled(selection.isEmpty)
-                .help("Save the selected photos to \(Preferences.downloadFolder.lastPathComponent)")
-                Button { reload() } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
-                .help("Refresh")
-            }
-        }
+        .hidesToolbarTitle()
         .task(id: device.id) {
             if let adb = model.adb { library.load(device, adb: adb) }
         }

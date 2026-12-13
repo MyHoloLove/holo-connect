@@ -10,146 +10,92 @@ struct MirrorView: View {
     var body: some View {
         @Bindable var mirror = model.mirror
         ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
-                hero
-                if !model.toolchain.hasScrcpy { installBanner }
+            VStack(alignment: .leading, spacing: 20) {
+                header
+                setup(mirror)
                 modes
-                HStack(alignment: .top, spacing: 16) {
-                    options(mirror)
-                    shortcuts
-                }
+                shortcuts
                 let sessions = model.mirror.sessions(for: device.id)
                 if !sessions.isEmpty { activeSessions(sessions) }
             }
-            .padding(32)
+            .padding(.horizontal, 28)
+            .padding(.top, 6)
+            .padding(.bottom, 28)
             .frame(maxWidth: 940)
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Mirroring")
         .navigationSubtitle(device.name)
+        .hidesToolbarTitle()
     }
 
-    // MARK: Hero
+    // MARK: Header
 
-    private var hero: some View {
-        VStack(spacing: 14) {
-            illustration
-                .padding(.bottom, 4)
-            Text(isMirroring ? "Mirroring is on" : "Your phone, on your Mac")
-                .font(.largeTitle.weight(.bold))
-                .contentTransition(.opacity)
-            Text("See and control \(device.name) right here. Type with your keyboard, click and scroll with your trackpad, and copy and paste between devices.")
-                .font(.title3)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 520)
-                .fixedSize(horizontal: false, vertical: true)
-            Group {
-                if isMirroring {
-                    Button {
-                        model.mirror.sessions(for: device.id).filter { $0.kind == .screen }.forEach(model.mirror.stop)
-                    } label: {
-                        Label("Stop Mirroring", systemImage: "stop.fill")
-                            .padding(.horizontal, 6)
-                    }
-                    .glassStyle()
-                } else {
-                    Button {
-                        model.mirror.start(.screen, on: device)
-                    } label: {
-                        Label("Start Mirroring", systemImage: "play.fill")
-                            .padding(.horizontal, 6)
-                    }
-                    .prominentStyle()
-                    .disabled(!model.toolchain.hasScrcpy)
-                    .keyboardShortcut(.defaultAction)
-                }
-            }
-            .controlSize(.extraLarge)
-            .padding(.top, 6)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 18)
+    private var status: (text: String, color: Color) {
+        if isMirroring { return ("Mirroring \(device.name) · \(device.connectionLabel)", .green) }
+        if !model.toolchain.hasScrcpy { return ("The mirroring service isn’t installed", .orange) }
+        return ("Ready · \(device.name) over \(device.connectionLabel)", .green)
     }
 
-    private var illustration: some View {
-        HStack(alignment: .bottom, spacing: -6) {
-            Image(systemName: "smartphone")
-                .font(.system(size: 54, weight: .light))
-                .zIndex(1)
-            Image(systemName: "laptopcomputer")
-                .font(.system(size: 92, weight: .light))
-        }
-        .symbolRenderingMode(.hierarchical)
-        .foregroundStyle(.tint)
-        .symbolEffect(.pulse, options: .repeating, isActive: isMirroring)
-    }
-
-    private var installBanner: some View {
-        HStack(spacing: 14) {
-            IconBadge(symbol: "exclamationmark.triangle.fill", color: .orange, size: 34)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("scrcpy isn’t installed").font(.headline)
-                Text("holo.connect uses the free scrcpy tool for mirroring.").font(.callout).foregroundStyle(.secondary)
-            }
-            Spacer()
-            if model.toolchain.brewPath != nil {
+    private var header: some View {
+        PageHeader(symbol: "rectangle.on.rectangle", tint: .blue, title: "Screen Mirroring", status: status) {
+            if isMirroring {
                 Button {
-                    model.toolchain.installMissing()
+                    model.mirror.sessions(for: device.id).filter { $0.kind == .screen }.forEach(model.mirror.stop)
                 } label: {
-                    if model.toolchain.isInstalling {
-                        HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Installing…") }
-                    } else {
-                        Text("Install")
-                    }
+                    Label("Stop Mirroring", systemImage: "stop.fill")
+                }
+                .prominentStyle(tint: .red)
+            } else {
+                Button {
+                    model.mirror.start(.screen, on: device)
+                } label: {
+                    Label("Start Mirroring", systemImage: "play.fill")
                 }
                 .prominentStyle()
-                .disabled(model.toolchain.isInstalling)
-            } else {
-                Text("brew install scrcpy").font(.callout.monospaced()).textSelection(.enabled)
-            }
-        }
-        .card()
-    }
-
-    // MARK: Modes
-
-    private var modes: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("More Ways to Connect").font(.title3.weight(.semibold))
-            GlassGroup(spacing: 12) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 12)], spacing: 12) {
-                ModeCard(title: "App Window", subtitle: "Run one Android app in its own Mac window", symbol: "macwindow", color: .indigo,
-                         note: supportsVirtualDisplay ? nil : "Android 10+ and scrcpy 3+") {
-                    model.select(.apps)
-                }
-                ModeCard(title: "Desktop Mode", subtitle: "A big, landscape Android desktop", symbol: "display", color: .teal,
-                         note: supportsVirtualDisplay ? nil : "Android 10+ and scrcpy 3+") {
-                    model.mirror.start(.desktop, on: device)
-                }
-                .disabled(!supportsVirtualDisplay || !model.toolchain.hasScrcpy)
-
-                ModeCard(title: "Camera", subtitle: "Use your phone’s camera as a live view", symbol: "camera.fill", color: .orange,
-                         note: device.info.sdk >= 31 ? nil : "Android 12+") {
-                    model.mirror.start(.camera(front: false), on: device)
-                }
-                .disabled(device.info.sdk < 31 || !model.toolchain.hasScrcpy)
-                .contextMenu {
-                    Button("Back Camera") { model.mirror.start(.camera(front: false), on: device) }
-                    Button("Front Camera") { model.mirror.start(.camera(front: true), on: device) }
-                }
-            }
+                .disabled(!model.toolchain.hasScrcpy)
+                .keyboardShortcut(.defaultAction)
             }
         }
     }
 
-    // MARK: Options
+    // MARK: Setup
 
-    private func options(_ mirror: MirrorManager) -> some View {
+    private func setup(_ mirror: MirrorManager) -> some View {
         @Bindable var mirror = mirror
-        return VStack(alignment: .leading, spacing: 14) {
-            Text("Options").font(.headline).padding(.bottom, 2)
-            SettingRow(title: "Quality") {
+        return RowGroup("Mirroring Setup") {
+            IconRow(symbol: "macwindow", tint: .indigo, title: "Show inside holo.connect",
+                    subtitle: "A phone-shaped window, like iPhone Mirroring") {
+                RowToggle(isOn: $mirror.useNativeWindow)
+            }
+            IconRow(symbol: device.isWireless && !device.isUSB ? "wifi" : "cable.connector", tint: .blue, title: "Connection",
+                    subtitle: device.isWireless && !device.isUSB ? "Using your phone’s Wi‑Fi connection" : "Using the USB cable") {
+                Label(device.isUSB && device.isWireless ? "USB + Wi‑Fi" : device.connectionLabel, systemImage: device.connectionSymbol)
+                    .foregroundStyle(.secondary)
+            }
+            IconRow(symbol: "checkmark.seal.fill", tint: model.toolchain.hasScrcpy ? .green : .orange, title: "Mirroring service",
+                    subtitle: model.toolchain.hasScrcpy
+                        ? "scrcpy \(model.toolchain.scrcpyVersion ?? "")".trimmingCharacters(in: .whitespaces)
+                        : "holo.connect uses the free scrcpy tool for mirroring") {
+                if model.toolchain.hasScrcpy {
+                    StatusBadge(text: "Ready")
+                } else if model.toolchain.brewPath != nil {
+                    Button {
+                        model.toolchain.installMissing()
+                    } label: {
+                        if model.toolchain.isInstalling {
+                            HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Installing…") }
+                        } else {
+                            Text("Install")
+                        }
+                    }
+                    .prominentStyle()
+                    .disabled(model.toolchain.isInstalling)
+                } else {
+                    Text("brew install scrcpy").font(.callout.monospaced()).textSelection(.enabled)
+                }
+            }
+            IconRow(symbol: "slider.horizontal.3", tint: .purple, title: "Quality", subtitle: qualityNote(mirror.quality)) {
                 Picker("Quality", selection: $mirror.quality) {
                     ForEach(MirrorQuality.allCases) { Text($0.title).tag($0) }
                 }
@@ -157,21 +103,72 @@ struct MirrorView: View {
                 .pickerStyle(.segmented)
                 .frame(width: 230)
             }
-            Divider()
-            ToggleRow(title: "Show inside holo.connect", subtitle: "A phone-shaped window, like iPhone Mirroring", isOn: $mirror.useNativeWindow)
-            ToggleRow(title: "Play phone audio on Mac", subtitle: "Android 11 or later", isOn: $mirror.forwardAudio)
-            ToggleRow(title: "Turn off phone screen", subtitle: "Saves battery while mirroring", isOn: $mirror.turnScreenOff)
-            ToggleRow(title: "Keep phone awake", isOn: $mirror.stayAwake)
-            ToggleRow(title: "Keep window on top", isOn: $mirror.alwaysOnTop)
-            if !mirror.useNativeWindow {
-                ToggleRow(title: "Borderless window", isOn: $mirror.borderless)
+            IconRow(symbol: "speaker.wave.2.fill", tint: .pink, title: "Play phone audio on Mac", subtitle: "Android 11 or later") {
+                RowToggle(isOn: $mirror.forwardAudio)
             }
-            ToggleRow(title: "Show taps", isOn: $mirror.showTouches)
-            ToggleRow(title: "Record to Movies folder", subtitle: mirror.useNativeWindow ? "Uses scrcpy’s own window while recording" : nil, isOn: $mirror.record)
+            IconRow(symbol: "moon.fill", tint: .indigo, title: "Turn off phone screen", subtitle: "Saves battery while mirroring") {
+                RowToggle(isOn: $mirror.turnScreenOff)
+            }
+            IconRow(symbol: "sun.max.fill", tint: .orange, title: "Keep phone awake") {
+                RowToggle(isOn: $mirror.stayAwake)
+            }
+            IconRow(symbol: "pin.fill", tint: .teal, title: "Keep window on top") {
+                RowToggle(isOn: $mirror.alwaysOnTop)
+            }
+            if !mirror.useNativeWindow {
+                IconRow(symbol: "rectangle.dashed", tint: .gray, title: "Borderless window") {
+                    RowToggle(isOn: $mirror.borderless)
+                }
+            }
+            IconRow(symbol: "hand.tap.fill", tint: .cyan, title: "Show taps") {
+                RowToggle(isOn: $mirror.showTouches)
+            }
+            IconRow(symbol: "record.circle", tint: .red, title: "Record to Movies folder",
+                    subtitle: mirror.useNativeWindow ? "Uses scrcpy’s own window while recording" : nil, divider: false) {
+                RowToggle(isOn: $mirror.record)
+            }
         }
-        .frame(maxWidth: .infinity)
-        .card()
     }
+
+    private func qualityNote(_ quality: MirrorQuality) -> String {
+        switch quality {
+        case .efficient: "Lighter on Wi‑Fi and battery, up to 30 fps"
+        case .balanced: "Sharp and smooth, up to 60 fps"
+        case .crisp: "Full resolution, up to 60 fps"
+        }
+    }
+
+    // MARK: Modes
+
+    private var modes: some View {
+        RowGroup("More Ways to Connect") {
+            IconRow(symbol: "macwindow.on.rectangle", tint: .indigo, title: "App Window",
+                    subtitle: supportsVirtualDisplay ? "Run one Android app in its own Mac window" : "Needs Android 10+ and scrcpy 3+") {
+                Button("Choose App…") { model.select(.apps) }
+                    .glassStyle()
+                    .disabled(!supportsVirtualDisplay || !model.toolchain.hasScrcpy)
+            }
+            IconRow(symbol: "display", tint: .teal, title: "Desktop Mode",
+                    subtitle: supportsVirtualDisplay ? "A big, landscape Android desktop with resizable windows" : "Needs Android 10+ and scrcpy 3+") {
+                Button("Open") { model.mirror.start(.desktop, on: device) }
+                    .glassStyle()
+                    .disabled(!supportsVirtualDisplay || !model.toolchain.hasScrcpy)
+            }
+            IconRow(symbol: "camera.fill", tint: .orange, title: "Camera",
+                    subtitle: device.info.sdk >= 31 ? "Use your phone’s camera as a live view" : "Needs Android 12 or later", divider: false) {
+                Menu("Open") {
+                    Button("Back Camera") { model.mirror.start(.camera(front: false), on: device) }
+                    Button("Front Camera") { model.mirror.start(.camera(front: true), on: device) }
+                }
+                .menuStyle(.button)
+                .glassStyle()
+                .fixedSize()
+                .disabled(device.info.sdk < 31 || !model.toolchain.hasScrcpy)
+            }
+        }
+    }
+
+    // MARK: Shortcuts
 
     private var shortcuts: some View {
         let native: [(String, String)] = [
@@ -200,83 +197,32 @@ struct MirrorView: View {
             ("Drop an APK", "Install it"),
         ]
         let items = model.mirror.useNativeWindow ? native : classic
-        return VStack(alignment: .leading, spacing: 12) {
-            Text("In the Mirror Window").font(.headline)
-            VStack(spacing: 9) {
+        return RowGroup("In the Mirror Window") {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 28), GridItem(.flexible())], alignment: .leading, spacing: 10) {
                 ForEach(items, id: \.0) { keys, action in
                     HStack {
                         KeyCap(text: keys)
-                        Spacer()
+                        Spacer(minLength: 8)
                         Text(action).foregroundStyle(.secondary)
                     }
                     .font(.callout)
                 }
             }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
         }
-        .frame(width: 280)
-        .card()
     }
 
     private func activeSessions(_ sessions: [MirrorSession]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Open Windows").font(.title3.weight(.semibold))
-            VStack(spacing: 0) {
-                ForEach(sessions) { session in
-                    HStack(spacing: 12) {
-                        IconBadge(symbol: session.kind.symbol, color: .green, size: 30)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(session.kind.title).font(.callout.weight(.medium))
-                            Text("Started \(session.startedAt, style: .relative) ago").font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button("Close") { model.mirror.stop(session) }
-                            .glassStyle()
-                    }
-                    .padding(.vertical, 8)
-                    if session.id != sessions.last?.id { Divider() }
+        RowGroup("Open Windows") {
+            ForEach(sessions) { session in
+                IconRow(symbol: session.kind.symbol, tint: .green, title: session.kind.title,
+                        subtitle: "Started \(session.startedAt.formatted(.relative(presentation: .named)))",
+                        divider: session.id != sessions.last?.id) {
+                    Button("Close") { model.mirror.stop(session) }
+                        .glassStyle()
                 }
             }
-            .card(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
         }
-    }
-}
-
-private extension View {
-    func card(_ insets: EdgeInsets) -> some View {
-        self.padding(insets).modifier(CardBackground(radius: 14))
-    }
-}
-
-struct ModeCard: View {
-    let title: String
-    let subtitle: String
-    let symbol: String
-    let color: Color
-    var note: String?
-    let action: () -> Void
-
-    @Environment(\.isEnabled) private var isEnabled
-
-    var body: some View {
-        Button(action: action) {
-            HStack(alignment: .top, spacing: 12) {
-                IconBadge(symbol: symbol, color: isEnabled ? color : .gray, size: 32)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.callout.weight(.semibold)).foregroundStyle(.primary)
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
-                        .lineLimit(3)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let note {
-                        Text(note).font(.caption2.weight(.medium)).foregroundStyle(.orange)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, minHeight: 56, alignment: .topLeading)
-            .padding(6)
-            .contentShape(Rectangle())
-        }
-        .glassTileStyle()
     }
 }

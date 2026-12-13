@@ -19,11 +19,24 @@ struct MessagesView: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            conversationList
-                .frame(width: 310)
-            Divider()
-            Group {
+        VStack(spacing: 16) {
+            PageHeader(symbol: "message.fill", tint: .green, title: "Messages",
+                       subtitle: "Text messages on \(device.name)") {
+                Button { Task { await continuity.refreshMessages() } } label: {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                }
+                .glassStyle()
+                .disabled(continuity.isLoadingMessages)
+                Button { selectedID = nil; composingNew = true } label: {
+                    Label("New Message", systemImage: "square.and.pencil")
+                }
+                .prominentStyle()
+            }
+            HStack(spacing: 0) {
+                conversationList
+                    .frame(width: 300)
+                Divider()
+                Group {
                 if let conversation = continuity.conversations.first(where: { $0.id == selectedID }) {
                     ThreadView(conversation: conversation)
                         .id(conversation.id)
@@ -34,22 +47,17 @@ struct MessagesView: View {
                                            description: Text("Choose a conversation, or start a new message."))
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .background(.quinary, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
+        .padding(.horizontal, 22)
+        .padding(.top, 6)
+        .padding(.bottom, 22)
         .navigationTitle("Messages")
         .navigationSubtitle(device.name)
-        .searchable(text: $search, placement: .toolbar, prompt: "Search Messages")
-        .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button { Task { await continuity.refreshMessages() } } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
-                Button { selectedID = nil; composingNew = true } label: {
-                    Label("New Message", systemImage: "square.and.pencil")
-                }
-                .help("New Message")
-            }
-        }
+        .hidesToolbarTitle()
         .task(id: device.id) {
             if continuity.conversations.isEmpty { await continuity.refreshMessages() }
         }
@@ -57,6 +65,8 @@ struct MessagesView: View {
 
     private var conversationList: some View {
         VStack(spacing: 0) {
+            SearchField(text: $search, prompt: "Search")
+                .padding(10)
             if continuity.conversations.isEmpty {
                 if continuity.isLoadingMessages {
                     ProgressView("Loading Messages…").frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -72,6 +82,7 @@ struct MessagesView: View {
                 } else {
                     ContentUnavailableView("No Messages", systemImage: "message",
                                            description: Text("Text messages on your phone appear here."))
+                        .frame(maxHeight: .infinity)
                 }
             } else if conversations.isEmpty {
                 ContentUnavailableView.search(text: search)
@@ -80,10 +91,12 @@ struct MessagesView: View {
                     ConversationRow(conversation: conversation)
                         .tag(conversation.id)
                 }
-                .listStyle(.sidebar)
+                .listStyle(.inset)
+                .scrollContentBackground(.hidden)
                 .onChange(of: selectedID) { if selectedID != nil { composingNew = false } }
             }
         }
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -249,55 +262,85 @@ struct NewMessageView: View {
         }.prefix(6))
     }
 
+    private var canSend: Bool {
+        !recipient.trimmingCharacters(in: .whitespaces).isEmpty
+            && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSending
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("To:").foregroundStyle(.secondary)
-                TextField("Name or number", text: $recipient).textFieldStyle(.plain)
-            }
-            .padding(14)
-            Divider()
-            if !suggestions.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(suggestions) { contact in
-                        Button { recipient = contact.number } label: {
-                            HStack {
-                                ContactAvatar(name: contact.name, size: 26)
-                                Text(contact.name)
-                                Spacer()
-                                Text(contact.number).foregroundStyle(.secondary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Button("Cancel", action: onDone)
+                        .buttonStyle(.borderless)
+                        .keyboardShortcut(.cancelAction)
+                    Spacer()
+                    VStack(spacing: 1) {
+                        Text("New Message").font(.headline)
+                        Text("Sent from your phone").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button(action: send) {
+                        if isSending { ProgressView().controlSize(.small) } else { Text("Send") }
+                    }
+                    .prominentStyle()
+                    .disabled(!canSend)
+                    .keyboardShortcut(.return, modifiers: .command)
+                }
+
+                section("To") {
+                    HStack(spacing: 10) {
+                        Image(systemName: "person.crop.circle.fill").foregroundStyle(.tint).font(.title3)
+                        TextField("Name or phone number", text: $recipient).textFieldStyle(.plain)
+                    }
+                    if !suggestions.isEmpty {
+                        Divider().padding(.vertical, 6)
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(suggestions) { contact in
+                                Button { recipient = contact.number } label: {
+                                    HStack {
+                                        ContactAvatar(name: contact.name, size: 26)
+                                        Text(contact.name)
+                                        Spacer()
+                                        Text(contact.number).foregroundStyle(.secondary)
+                                    }
+                                    .padding(.vertical, 4)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .contentShape(Rectangle())
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 6)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
-                Divider()
-            }
-            Spacer()
-            GlassGroup(spacing: 8) {
-                HStack(alignment: .bottom, spacing: 8) {
+
+                section("Message") {
                     TextField("Text Message", text: $draft, axis: .vertical)
                         .textFieldStyle(.plain)
-                        .lineLimit(1...6)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 9)
-                        .glassBackground(in: RoundedRectangle(cornerRadius: 19, style: .continuous))
-                    SendButton(isSending: isSending,
-                               disabled: recipient.isEmpty || draft.trimmingCharacters(in: .whitespaces).isEmpty || isSending,
-                               action: send)
+                        .font(.title3)
+                        .lineLimit(4...12)
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
+            .padding(22)
+            .frame(maxWidth: 620)
+            .frame(maxWidth: .infinity)
         }
         .alert("Couldn’t Send", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(error ?? "")
         }
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title.uppercased())
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            content()
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func send() {

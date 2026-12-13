@@ -55,6 +55,8 @@ final class AppModel {
     var sidebar: SidebarItem? = .overview
     var toast: Toast?
     var previewURL: URL?
+    /// The phone's screen from the last live preview (Overview), shown in the sidebar.
+    var phoneScreen: NSImage?
 
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     @ObservationIgnored private var started = false

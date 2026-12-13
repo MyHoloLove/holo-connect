@@ -177,41 +177,6 @@ struct KeyCap: View {
     }
 }
 
-/// A label + trailing control row, as used in System Settings.
-struct SettingRow<Control: View>: View {
-    let title: String
-    var subtitle: String?
-    @ViewBuilder var control: Control
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                if let subtitle {
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            Spacer(minLength: 8)
-            control
-        }
-    }
-}
-
-struct ToggleRow: View {
-    let title: String
-    var subtitle: String?
-    @Binding var isOn: Bool
-
-    var body: some View {
-        SettingRow(title: title, subtitle: subtitle) {
-            Toggle(title, isOn: $isOn)
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
-        }
-    }
-}
-
 // MARK: - Phone
 
 /// A stylized Android phone with a hole-punch camera.

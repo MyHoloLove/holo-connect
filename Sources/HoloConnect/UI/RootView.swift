@@ -79,6 +79,7 @@ struct DetailRouter: View {
 
 struct Sidebar: View {
     @Environment(AppModel.self) private var model
+    @AppStorage("sidebar.locationsExpanded") private var locationsExpanded = true
 
     var body: some View {
         let selection = Binding<SidebarItem?>(
@@ -102,7 +103,7 @@ struct Sidebar: View {
                     .badge(model.continuity.notifications.count)
                     .tag(SidebarItem.notifications)
             }
-            Section("Locations") {
+            Section("Locations", isExpanded: $locationsExpanded) {
                 ForEach(StorageLocation.allCases) { location in
                     Label(location.title, systemImage: location.symbol)
                         .tag(SidebarItem.location(location))
@@ -114,70 +115,178 @@ struct Sidebar: View {
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .top, spacing: 0) {
-            DeviceHeader()
-                .padding(.horizontal, 10)
-                .padding(.top, 2)
-                .padding(.bottom, 4)
+            VStack(spacing: 12) {
+                AppIdentity()
+                DeviceCard()
+                if model.device != nil { QuickControls() }
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 2)
+            .padding(.bottom, 8)
         }
     }
 }
 
-struct DeviceHeader: View {
+/// holo.connect's icon and name at the top of the sidebar.
+struct AppIdentity: View {
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 46, height: 46)
+            Text("holo.connect").font(.headline)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The connected phone: a picture of its screen, name, connection and battery, and a menu of
+/// things to do with it.
+struct DeviceCard: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let device = model.device
-        HStack(spacing: 10) {
-            PhoneGlyph(connected: device != nil)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(device?.name ?? "No Phone")
-                    .font(.headline)
-                    .lineLimit(1)
-                HStack(spacing: 4) {
-                    if let device {
+        HStack(spacing: 11) {
+            if let device {
+                PhoneThumbnail(image: model.phoneScreen, width: 26)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 4) {
+                        Text(device.name).font(.headline).lineLimit(1)
+                        Spacer(minLength: 0)
+                        if model.devices.devices.count > 1 { phoneSwitcher(current: device) }
+                    }
+                    HStack(spacing: 5) {
                         Image(systemName: device.connectionSymbol)
-                        Text(device.connectionLabel)
+                        Text(device.connectionLabel).lineLimit(1)
+                        Spacer(minLength: 4)
                         if let battery = device.info.battery {
-                            Text("·")
+                            Image(systemName: MenuBarPanel.batterySymbol(level: battery.level, charging: battery.isCharging))
+                                .foregroundStyle(battery.isCharging ? Color.green : Color.secondary)
                             Text("\(battery.level)%")
+                                .monospacedDigit()
                                 .contentTransition(.numericText())
-                            if battery.isCharging {
-                                Image(systemName: "bolt.fill").foregroundStyle(.green)
-                            }
                         }
-                    } else {
-                        Text(model.devices.pending.isEmpty ? "Not connected" : "Waiting for approval")
+                        actionsMenu(device)
                     }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-            if model.devices.devices.count > 1 {
-                Menu {
-                    ForEach(model.devices.devices) { other in
-                        Button {
-                            model.devices.selectedID = other.id
-                        } label: {
-                            if other.id == device?.id {
-                                Label(other.name, systemImage: "checkmark")
-                            } else {
-                                Text(other.name)
-                            }
-                        }
-                    }
-                } label: {
-                    Image(systemName: "chevron.up.chevron.down")
+            } else {
+                PhoneGlyph(connected: false)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("No Phone").font(.headline)
+                    Text(model.devices.pending.isEmpty ? "Not connected" : "Waiting for approval")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("Switch phone")
+                Spacer(minLength: 0)
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
+        .padding(10)
+        .background(.quinary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .animation(.smooth, value: device)
+    }
+
+    private func phoneSwitcher(current: Device) -> some View {
+        Menu {
+            ForEach(model.devices.devices) { other in
+                Button {
+                    model.devices.selectedID = other.id
+                } label: {
+                    if other.id == current.id { Label(other.name, systemImage: "checkmark") } else { Text(other.name) }
+                }
+            }
+        } label: {
+            Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Switch phone")
+    }
+
+    private func actionsMenu(_ device: Device) -> some View {
+        Menu {
+            Button("Mirror Screen", systemImage: "rectangle.on.rectangle") { model.mirror.start(.screen, on: device) }
+            Button("Take Screenshot", systemImage: "camera.viewfinder") { model.takeScreenshot() }
+            Button("Lock or Wake", systemImage: "lock") { model.sendKey(26) }
+            Button("Send Files…", systemImage: "square.and.arrow.up") { model.sendFilesToPhone() }
+            Divider()
+            if let adb = model.adb {
+                if device.isUSB && !device.isWireless {
+                    Button("Switch to Wi‑Fi", systemImage: "wifi") { model.pairing.switchToWiFi(device, adb: adb) }
+                        .disabled(device.info.wifiIP == nil)
+                }
+                if device.isWireless {
+                    Button("Disconnect Wi‑Fi", systemImage: "wifi.slash") { model.pairing.disconnectWireless(device, adb: adb) }
+                }
+            }
+            Button("Restart Connection", systemImage: "arrow.clockwise") { model.devices.restartServer() }
+        } label: {
+            Image(systemName: "ellipsis")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("More")
+    }
+}
+
+/// Collapsible quick controls for the phone: round glass buttons.
+struct QuickControls: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage("sidebar.quickControlsExpanded") private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                withAnimation(.smooth(duration: 0.25)) { expanded.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.bold))
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
+                    Text("Quick Controls").font(.callout.weight(.medium))
+                    Spacer()
+                }
+                .foregroundStyle(.secondary)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if expanded, let device = model.device {
+                GlassGroup(spacing: 6) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 8) {
+                        control("rectangle.on.rectangle", "Mirror Screen") { model.mirror.start(.screen, on: device) }
+                        control("camera.viewfinder", "Take Screenshot") { model.takeScreenshot() }
+                        control("lock", "Lock or Wake") { model.sendKey(26) }
+                        control("square.and.arrow.up", "Send Files…") { model.sendFilesToPhone() }
+                        control("playpause.fill", "Play or Pause") { model.sendKey(85) }
+                        control("forward.fill", "Next") { model.sendKey(87) }
+                        control("speaker.wave.1.fill", "Volume Down") { model.sendKey(25) }
+                        control("speaker.wave.3.fill", "Volume Up") { model.sendKey(24) }
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(.quinary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private func control(_ symbol: String, _ help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 34, height: 34)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassBackground(in: Circle(), interactive: true)
+        .help(help)
     }
 }
 
