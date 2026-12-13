@@ -187,21 +187,34 @@ struct CallCircleButton: View {
     let help: String
     var size: CGFloat = 44
     let action: () -> Void
-    @State private var hovering = false
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: size * 0.4, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: size, height: size)
-                .background(Circle().fill(color.gradient))
-                .scaleEffect(hovering ? 1.08 : 1)
-                .shadow(color: color.opacity(0.35), radius: 6, y: 2)
+        if #available(macOS 26.0, *) {
+            // Tinted, interactive Liquid Glass: green to answer or call, red to end.
+            Button(action: action) {
+                Image(systemName: symbol)
+                    .font(.system(size: size * 0.4, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: size, height: size)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.tint(isEnabled ? color : nil).interactive(isEnabled), in: Circle())
+            .opacity(isEnabled ? 1 : 0.45)
+            .help(help)
+        } else {
+            Button(action: action) {
+                Image(systemName: symbol)
+                    .font(.system(size: size * 0.4, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: size, height: size)
+                    .background(Circle().fill(color))
+            }
+            .buttonStyle(.plain)
+            .opacity(isEnabled ? 1 : 0.45)
+            .help(help)
         }
-        .buttonStyle(.plain)
-        .help(help)
-        .onHover { h in withAnimation(.spring(response: 0.25)) { hovering = h } }
     }
 }
 

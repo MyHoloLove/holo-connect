@@ -38,6 +38,7 @@ struct MessagesView: View {
         }
         .navigationTitle("Messages")
         .navigationSubtitle(device.name)
+        .searchable(text: $search, placement: .toolbar, prompt: "Search Messages")
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button { Task { await continuity.refreshMessages() } } label: {
@@ -56,25 +57,24 @@ struct MessagesView: View {
 
     private var conversationList: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search", text: $search).textFieldStyle(.plain)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.06)))
-            .padding(10)
-
             if continuity.conversations.isEmpty {
-                Spacer()
                 if continuity.isLoadingMessages {
-                    ProgressView("Loading Messages…")
+                    ProgressView("Loading Messages…").frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let error = continuity.messageError {
-                    Text(error).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
+                    ContentUnavailableView {
+                        Label("Couldn’t Load Messages", systemImage: "exclamationmark.bubble")
+                    } description: {
+                        Text(error)
+                    } actions: {
+                        Button("Try Again") { Task { await continuity.refreshMessages() } }
+                            .glassStyle()
+                    }
                 } else {
-                    Text("No Messages").foregroundStyle(.secondary)
+                    ContentUnavailableView("No Messages", systemImage: "message",
+                                           description: Text("Text messages on your phone appear here."))
                 }
-                Spacer()
+            } else if conversations.isEmpty {
+                ContentUnavailableView.search(text: search)
             } else {
                 List(conversations, selection: $selectedID) { conversation in
                     ConversationRow(conversation: conversation)
@@ -165,9 +165,8 @@ struct ThreadView: View {
                 .onChange(of: conversation.messages.count) {
                     withAnimation { proxy.scrollTo(conversation.messages.last?.id, anchor: .bottom) }
                 }
+                .safeAreaInset(edge: .bottom, spacing: 0) { composer }
             }
-
-            composer
         }
         .alert("Couldn’t Send", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK", role: .cancel) {}
@@ -177,26 +176,24 @@ struct ThreadView: View {
     }
 
     private var composer: some View {
-        HStack(alignment: .bottom, spacing: 10) {
-            TextField("Text Message", text: $draft, axis: .vertical)
-                .textFieldStyle(.plain)
-                .lineLimit(1...6)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(Capsule().strokeBorder(Color.primary.opacity(0.15)))
-                .onSubmit(send)
-            Button(action: send) {
-                Image(systemName: isSending ? "ellipsis.circle.fill" : "arrow.up.circle.fill")
-                    .font(.system(size: 28))
-                    .foregroundStyle(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.secondary : Color.accentColor)
+        GlassGroup(spacing: 8) {
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField("Text Message", text: $draft, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .lineLimit(1...6)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 9)
+                    .glassBackground(in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+                    .onSubmit(send)
+                SendButton(isSending: isSending,
+                           disabled: draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSending,
+                           action: send)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .help("Send (⌘↩)")
             }
-            .buttonStyle(.plain)
-            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSending)
-            .keyboardShortcut(.return, modifiers: .command)
-            .help("Send (⌘↩)")
         }
-        .padding(12)
-        .background(.bar)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
     }
 
     private func send() {
@@ -228,7 +225,7 @@ struct MessageBubble: View {
                 .foregroundStyle(message.isIncoming ? Color.primary : Color.white)
                 .background(
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(message.isIncoming ? AnyShapeStyle(Color.primary.opacity(0.09)) : AnyShapeStyle(Color.accentColor.gradient))
+                        .fill(message.isIncoming ? AnyShapeStyle(Color.primary.opacity(0.09)) : AnyShapeStyle(Color.accentColor))
                 )
                 .help(message.date.formatted(date: .abbreviated, time: .shortened))
             if message.isIncoming { Spacer(minLength: 60) }
@@ -280,21 +277,21 @@ struct NewMessageView: View {
                 Divider()
             }
             Spacer()
-            HStack(alignment: .bottom, spacing: 10) {
-                TextField("Text Message", text: $draft, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .lineLimit(1...6)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(Capsule().strokeBorder(Color.primary.opacity(0.15)))
-                Button(action: send) {
-                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 28))
+            GlassGroup(spacing: 8) {
+                HStack(alignment: .bottom, spacing: 8) {
+                    TextField("Text Message", text: $draft, axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .lineLimit(1...6)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 9)
+                        .glassBackground(in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+                    SendButton(isSending: isSending,
+                               disabled: recipient.isEmpty || draft.trimmingCharacters(in: .whitespaces).isEmpty || isSending,
+                               action: send)
                 }
-                .buttonStyle(.plain)
-                .disabled(recipient.isEmpty || draft.trimmingCharacters(in: .whitespaces).isEmpty || isSending)
             }
-            .padding(12)
-            .background(.bar)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
         }
         .alert("Couldn’t Send", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK", role: .cancel) {}
@@ -333,5 +330,22 @@ enum MessageDates {
         if calendar.isDateInToday(date) { return "Today " + date.formatted(date: .omitted, time: .shortened) }
         if calendar.isDateInYesterday(date) { return "Yesterday " + date.formatted(date: .omitted, time: .shortened) }
         return date.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute())
+    }
+}
+
+/// The round send button: prominent glass in the accent color, like Messages.
+struct SendButton: View {
+    let isSending: Bool
+    let disabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: isSending ? "ellipsis" : "arrow.up")
+                .font(.system(size: 14, weight: .bold))
+                .frame(width: 22, height: 22)
+        }
+        .glassCircleStyle(tint: .accentColor)
+        .disabled(disabled)
     }
 }

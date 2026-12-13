@@ -29,12 +29,18 @@ struct CallsView: View {
                     .labelsHidden()
                     .frame(width: 240)
                     .padding(12)
-                    if tab == "recents" { recents } else { contactsList }
+                    Group {
+                        if tab == "recents" { recents } else { contactsList }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                .frame(maxHeight: .infinity, alignment: .top)
             }
         }
         .navigationTitle("Calls")
         .navigationSubtitle(device.name)
+        .searchable(text: $search, placement: .toolbar, prompt: "Search Contacts")
+        .onChange(of: search) { if !search.isEmpty { tab = "contacts" } }
         .task(id: device.id) {
             if continuity.callLog.isEmpty { await continuity.refreshCallLog() }
         }
@@ -86,9 +92,13 @@ struct CallsView: View {
                 EmptyView()
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 10)
-        .background(Color.green.opacity(0.1))
+        .padding(.leading, 18)
+        .padding(.trailing, 8)
+        .padding(.vertical, 8)
+        .glassBackground(in: Capsule(), tint: Color.green.opacity(0.22))
+        .padding(.horizontal, 14)
+        .padding(.top, 10)
+        .padding(.bottom, 2)
     }
 
     // MARK: Dial pad
@@ -117,9 +127,11 @@ struct CallsView: View {
             }
             .padding(.horizontal, 20)
 
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(74), spacing: 18), count: 3), spacing: 14) {
-                ForEach(Self.keys, id: \.0) { key, letters in
-                    DialKey(digit: key, letters: letters) { number.append(key) }
+            GlassGroup(spacing: 14) {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(74), spacing: 18), count: 3), spacing: 14) {
+                    ForEach(Self.keys, id: \.0) { key, letters in
+                        DialKey(digit: key, letters: letters) { number.append(key) }
+                    }
                 }
             }
 
@@ -151,9 +163,12 @@ struct CallsView: View {
     private var recents: some View {
         Group {
             if continuity.callLog.isEmpty {
-                Spacer()
-                if continuity.isLoadingCalls { ProgressView() } else { Text("No Recent Calls").foregroundStyle(.secondary) }
-                Spacer()
+                if continuity.isLoadingCalls {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ContentUnavailableView("No Recent Calls", systemImage: "phone",
+                                           description: Text("Calls you make and receive on \(device.name) appear here."))
+                }
             } else {
                 List(continuity.callLog) { record in
                     CallRecordRow(record: record) { continuity.call(record.number) }
@@ -168,10 +183,6 @@ struct CallsView: View {
             $0.name.localizedCaseInsensitiveContains(search) || $0.number.contains(search)
         }
         return VStack(spacing: 0) {
-            TextField("Search Contacts", text: $search)
-                .textFieldStyle(.roundedBorder)
-                .padding(.horizontal, 12)
-                .padding(.bottom, 8)
             List(filtered) { contact in
                 HStack(spacing: 10) {
                     ContactAvatar(name: contact.name, size: 30)
@@ -205,7 +216,7 @@ struct CallSetupCard: View {
 
         if link.status == .connected {
             HStack(spacing: 10) {
-                Image(systemName: "laptopcomputer").foregroundStyle(.green)
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                 Text("Calls use this Mac’s microphone and speakers").font(.callout.weight(.medium)).lineLimit(1)
                 Spacer(minLength: 8)
                 Toggle("", isOn: $handsFree.enabled).labelsHidden().toggleStyle(.switch).controlSize(.small)
@@ -213,7 +224,7 @@ struct CallSetupCard: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.green.opacity(0.12)))
+            .modifier(CardBackground(radius: 12))
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
@@ -293,7 +304,7 @@ private struct SetupStepRow<Action: View>: View {
                 }
             }
             Spacer(minLength: 8)
-            if !done && !busy { action.controlSize(.small) }
+            if !done && !busy { action.controlSize(.small).glassStyle() }
         }
     }
 }
@@ -343,8 +354,6 @@ struct DialKey: View {
     let digit: String
     let letters: String
     let action: () -> Void
-    @State private var hovering = false
-
     var body: some View {
         Button(action: action) {
             VStack(spacing: 0) {
@@ -352,11 +361,10 @@ struct DialKey: View {
                 Text(letters.isEmpty ? " " : letters).font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
             }
             .frame(width: 64, height: 64)
-            .background(Circle().fill(Color.primary.opacity(hovering ? 0.14 : 0.08)))
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .onHover { hovering = $0 }
+        .glassBackground(in: Circle(), interactive: true)
         .keyboardShortcut(KeyEquivalent(Character(digit)), modifiers: [])
     }
 }

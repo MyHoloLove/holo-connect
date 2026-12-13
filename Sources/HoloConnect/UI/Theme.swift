@@ -4,53 +4,53 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 // MARK: - Surfaces
+//
+// holo.connect follows Apple's design system: system components for content (group boxes,
+// grouped forms, gauges, lists) and Liquid Glass for the controls and navigation layer that
+// floats above it (toolbars, buttons, the call alert, toasts, mirror controls). On macOS 26+
+// these use Liquid Glass; earlier versions fall back to materials and bordered controls.
 
+/// A content group, drawn the way the system draws a `GroupBox`.
 struct CardBackground: ViewModifier {
-    @Environment(\.colorScheme) private var scheme
     var radius: CGFloat
 
     func body(content: Content) -> some View {
         content
-            .background {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(scheme == .dark ? Color.white.opacity(0.055) : Color.white)
-                    .shadow(color: .black.opacity(scheme == .dark ? 0.25 : 0.05), radius: 10, y: 3)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(scheme == .dark ? 0.09 : 0.06), lineWidth: 0.5)
-            }
+            .background(.quinary, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 }
 
 extension View {
-    /// A raised content card, like the tiles in System Settings.
-    func card(_ padding: CGFloat = 18, radius: CGFloat = 16) -> some View {
+    /// A content group (like `GroupBox`), for tiles and panels inside a screen.
+    func card(_ padding: CGFloat = 16, radius: CGFloat = 14) -> some View {
         self.padding(padding).modifier(CardBackground(radius: radius))
     }
 
-    /// Liquid Glass on macOS 26+, frosted material before that.
+    /// Liquid Glass on macOS 26+, frosted material before that. For floating, non-button surfaces.
     @ViewBuilder
-    func glassBackground<S: Shape>(in shape: S) -> some View {
+    func glassBackground<S: Shape>(in shape: S, tint: Color? = nil, interactive: Bool = false) -> some View {
         if #available(macOS 26.0, *) {
-            self.glassEffect(.regular, in: shape)
+            self.glassEffect(Glass.regular.tint(tint).interactive(interactive), in: shape)
         } else {
             self
                 .background(.regularMaterial, in: shape)
+                .background(tint.map { AnyShapeStyle($0.opacity(0.25)) } ?? AnyShapeStyle(Color.clear), in: shape)
                 .overlay(shape.stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
                 .shadow(color: .black.opacity(0.15), radius: 16, y: 6)
         }
     }
 
+    /// The primary action: prominent glass (tinted with the accent color, or `tint`).
     @ViewBuilder
-    func prominentStyle() -> some View {
+    func prominentStyle(tint: Color? = nil) -> some View {
         if #available(macOS 26.0, *) {
-            self.buttonStyle(.glassProminent)
+            self.buttonStyle(.glassProminent).tint(tint)
         } else {
-            self.buttonStyle(.borderedProminent)
+            self.buttonStyle(.borderedProminent).tint(tint)
         }
     }
 
+    /// A regular Liquid Glass button.
     @ViewBuilder
     func glassStyle() -> some View {
         if #available(macOS 26.0, *) {
@@ -60,26 +60,66 @@ extension View {
         }
     }
 
+    /// A round Liquid Glass button (media controls, dial pad, call controls). `tint` makes it
+    /// prominent in that color, like Answer and Decline.
+    @ViewBuilder
+    func glassCircleStyle(tint: Color? = nil) -> some View {
+        if #available(macOS 26.0, *) {
+            if let tint {
+                self.buttonStyle(.glassProminent).tint(tint).buttonBorderShape(.circle)
+            } else {
+                self.buttonStyle(.glass).buttonBorderShape(.circle)
+            }
+        } else {
+            if let tint {
+                self.buttonStyle(.borderedProminent).tint(tint).buttonBorderShape(.circle)
+            } else {
+                self.buttonStyle(.bordered).buttonBorderShape(.circle)
+            }
+        }
+    }
+
+    /// A Liquid Glass tile button for multi-line content (quick actions).
+    @ViewBuilder
+    func glassTileStyle(radius: CGFloat = 16) -> some View {
+        if #available(macOS 26.0, *) {
+            self.buttonStyle(.glass).buttonBorderShape(.roundedRectangle(radius: radius))
+        } else {
+            self.buttonStyle(TileFallbackStyle(radius: radius))
+        }
+    }
+
     func appBackground() -> some View {
         self.background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
     }
 }
 
-/// White capsule call-to-action used on colorful hero banners.
-struct PillButtonStyle: ButtonStyle {
-    var fill: Color = .white
-    var foreground: Color = .black
+/// Groups glass shapes so they blend and morph together (`GlassEffectContainer` on macOS 26+).
+struct GlassGroup<Content: View>: View {
+    var spacing: CGFloat? = nil
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        if #available(macOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) { content }
+        } else {
+            content
+        }
+    }
+}
+
+/// Before Liquid Glass: a tile button drawn as a content group that brightens when pressed.
+private struct TileFallbackStyle: ButtonStyle {
+    var radius: CGFloat
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.body.weight(.semibold))
-            .padding(.horizontal, 18)
-            .padding(.vertical, 9)
-            .foregroundStyle(foreground)
-            .background(Capsule().fill(fill))
-            .opacity(configuration.isPressed ? 0.82 : 1)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.spring(response: 0.25), value: configuration.isPressed)
+            .padding(10)
+            .background(.quinary, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(Color.primary.opacity(configuration.isPressed ? 0.08 : 0))
+            }
     }
 }
 
@@ -104,7 +144,6 @@ struct IconBadge: View {
                 RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
                     .strokeBorder(.white.opacity(0.18), lineWidth: 0.5)
             }
-            .shadow(color: color.opacity(0.28), radius: 3, y: 1)
     }
 }
 
@@ -123,41 +162,6 @@ struct Pill: View {
         .padding(.vertical, 4)
         .foregroundStyle(tint)
         .background(tint.opacity(0.13), in: Capsule())
-    }
-}
-
-struct RingGauge: View {
-    var value: Double
-    var tint: Color
-    var lineWidth: CGFloat = 8
-
-    var body: some View {
-        ZStack {
-            Circle().stroke(tint.opacity(0.16), lineWidth: lineWidth)
-            Circle()
-                .trim(from: 0, to: max(0.001, min(1, value)))
-                .stroke(tint.gradient, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-        }
-        .animation(.smooth(duration: 0.6), value: value)
-    }
-}
-
-struct CapacityBar: View {
-    var fraction: Double
-    var tint: Color = .blue
-
-    var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.primary.opacity(0.08))
-                Capsule()
-                    .fill(tint.gradient)
-                    .frame(width: max(8, geo.size.width * min(1, fraction)))
-            }
-        }
-        .frame(height: 8)
-        .animation(.smooth, value: fraction)
     }
 }
 

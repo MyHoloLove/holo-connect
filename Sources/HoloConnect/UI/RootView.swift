@@ -89,16 +89,16 @@ struct Sidebar: View {
             Section("Phone") {
                 Label("Overview", systemImage: "rectangle.grid.2x2").tag(SidebarItem.overview)
                 Label("Mirroring", systemImage: "rectangle.on.rectangle").tag(SidebarItem.mirroring)
-                Label("Apps", systemImage: "square.grid.3x3.fill").tag(SidebarItem.apps)
+                Label("Apps", systemImage: "square.grid.3x3").tag(SidebarItem.apps)
                 Label("Photos", systemImage: "photo.on.rectangle.angled").tag(SidebarItem.photos)
             }
             Section("Continuity") {
-                Label("Messages", systemImage: "message.fill")
+                Label("Messages", systemImage: "message")
                     .badge(model.continuity.recentUnreadCount)
                     .tag(SidebarItem.messages)
-                Label("Calls", systemImage: "phone.fill")
+                Label("Calls", systemImage: "phone")
                     .tag(SidebarItem.calls)
-                Label("Notifications", systemImage: "bell.badge.fill")
+                Label("Notifications", systemImage: "bell.badge")
                     .badge(model.continuity.notifications.count)
                     .tag(SidebarItem.notifications)
             }
@@ -116,8 +116,8 @@ struct Sidebar: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             DeviceHeader()
                 .padding(.horizontal, 10)
-                .padding(.top, 4)
-                .padding(.bottom, 8)
+                .padding(.top, 2)
+                .padding(.bottom, 4)
         }
     }
 }
@@ -128,8 +128,8 @@ struct DeviceHeader: View {
     var body: some View {
         let device = model.device
         HStack(spacing: 10) {
-            IconBadge(symbol: "smartphone", color: device == nil ? .gray : .green, size: 34)
-            VStack(alignment: .leading, spacing: 2) {
+            PhoneGlyph(connected: device != nil)
+            VStack(alignment: .leading, spacing: 1) {
                 Text(device?.name ?? "No Phone")
                     .font(.headline)
                     .lineLimit(1)
@@ -175,8 +175,8 @@ struct DeviceHeader: View {
                 .help("Switch phone")
             }
         }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.05)))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
         .animation(.smooth, value: device)
     }
 }
@@ -229,12 +229,9 @@ struct TransfersButton: View {
                 isShowing.toggle()
             } label: {
                 if transfers.hasActive {
-                    ZStack {
-                        RingGauge(value: transfers.overallProgress ?? 0.02, tint: .accentColor, lineWidth: 2.5)
-                            .frame(width: 17, height: 17)
-                        Image(systemName: "arrow.down")
-                            .font(.system(size: 8, weight: .bold))
-                    }
+                    ProgressView(value: transfers.overallProgress ?? 0.02)
+                        .progressViewStyle(.circular)
+                        .controlSize(.small)
                 } else {
                     Image(systemName: "arrow.down.circle")
                 }

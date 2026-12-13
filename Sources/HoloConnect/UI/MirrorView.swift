@@ -32,67 +32,57 @@ struct MirrorView: View {
     // MARK: Hero
 
     private var hero: some View {
-        HStack(spacing: 28) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(isMirroring ? "Mirroring is on." : "Your phone, on your Mac.")
-                    .font(.system(size: 30, weight: .bold))
-                    .foregroundStyle(.white)
-                    .contentTransition(.opacity)
-                Text("See and control \(device.name) right here. Type with your keyboard, click and scroll with your trackpad, and copy and paste between devices.")
-                    .foregroundStyle(.white.opacity(0.85))
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 10) {
-                    if isMirroring {
-                        Button {
-                            model.mirror.sessions(for: device.id).filter { $0.kind == .screen }.forEach(model.mirror.stop)
-                        } label: {
-                            Label("Stop Mirroring", systemImage: "stop.fill")
-                        }
-                        .buttonStyle(PillButtonStyle())
-                        Pill(symbol: "dot.radiowaves.left.and.right", text: "Live", tint: .white)
-                    } else {
-                        Button {
-                            model.mirror.start(.screen, on: device)
-                        } label: {
-                            Label("Start Mirroring", systemImage: "play.fill")
-                        }
-                        .buttonStyle(PillButtonStyle())
-                        .disabled(!model.toolchain.hasScrcpy)
-                        .keyboardShortcut(.defaultAction)
-                    }
-                }
-                .padding(.top, 6)
-            }
-            Spacer(minLength: 0)
+        VStack(spacing: 14) {
             illustration
-        }
-        .padding(30)
-        .background {
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .fill(LinearGradient(colors: [Color(red: 0.13, green: 0.17, blue: 0.42),
-                                              Color(red: 0.16, green: 0.35, blue: 0.75),
-                                              Color(red: 0.05, green: 0.62, blue: 0.62)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 26, style: .continuous)
-                        .strokeBorder(.white.opacity(0.15), lineWidth: 0.5)
+                .padding(.bottom, 4)
+            Text(isMirroring ? "Mirroring is on" : "Your phone, on your Mac")
+                .font(.largeTitle.weight(.bold))
+                .contentTransition(.opacity)
+            Text("See and control \(device.name) right here. Type with your keyboard, click and scroll with your trackpad, and copy and paste between devices.")
+                .font(.title3)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 520)
+                .fixedSize(horizontal: false, vertical: true)
+            Group {
+                if isMirroring {
+                    Button {
+                        model.mirror.sessions(for: device.id).filter { $0.kind == .screen }.forEach(model.mirror.stop)
+                    } label: {
+                        Label("Stop Mirroring", systemImage: "stop.fill")
+                            .padding(.horizontal, 6)
+                    }
+                    .glassStyle()
+                } else {
+                    Button {
+                        model.mirror.start(.screen, on: device)
+                    } label: {
+                        Label("Start Mirroring", systemImage: "play.fill")
+                            .padding(.horizontal, 6)
+                    }
+                    .prominentStyle()
+                    .disabled(!model.toolchain.hasScrcpy)
+                    .keyboardShortcut(.defaultAction)
                 }
-                .shadow(color: Color(red: 0.1, green: 0.3, blue: 0.7).opacity(0.3), radius: 20, y: 10)
+            }
+            .controlSize(.extraLarge)
+            .padding(.top, 6)
         }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 18)
     }
 
     private var illustration: some View {
-        HStack(alignment: .bottom, spacing: 0) {
+        HStack(alignment: .bottom, spacing: -6) {
             Image(systemName: "smartphone")
-                .font(.system(size: 64, weight: .ultraLight))
-                .offset(x: 12, y: -4)
+                .font(.system(size: 54, weight: .light))
                 .zIndex(1)
             Image(systemName: "laptopcomputer")
-                .font(.system(size: 110, weight: .ultraLight))
+                .font(.system(size: 92, weight: .light))
         }
-        .foregroundStyle(.white.opacity(0.92))
+        .symbolRenderingMode(.hierarchical)
+        .foregroundStyle(.tint)
         .symbolEffect(.pulse, options: .repeating, isActive: isMirroring)
-        .frame(width: 200)
     }
 
     private var installBanner: some View {
@@ -127,6 +117,7 @@ struct MirrorView: View {
     private var modes: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("More Ways to Connect").font(.title3.weight(.semibold))
+            GlassGroup(spacing: 12) {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 12)], spacing: 12) {
                 ModeCard(title: "App Window", subtitle: "Run one Android app in its own Mac window", symbol: "macwindow", color: .indigo,
                          note: supportsVirtualDisplay ? nil : "Android 10+ and scrcpy 3+") {
@@ -148,6 +139,7 @@ struct MirrorView: View {
                     Button("Front Camera") { model.mirror.start(.camera(front: true), on: device) }
                 }
             }
+            }
         }
     }
 
@@ -156,7 +148,7 @@ struct MirrorView: View {
     private func options(_ mirror: MirrorManager) -> some View {
         @Bindable var mirror = mirror
         return VStack(alignment: .leading, spacing: 14) {
-            Text("Options").font(.headline)
+            Text("Options").font(.headline).padding(.bottom, 2)
             SettingRow(title: "Quality") {
                 Picker("Quality", selection: $mirror.quality) {
                     ForEach(MirrorQuality.allCases) { Text($0.title).tag($0) }
@@ -251,7 +243,7 @@ struct MirrorView: View {
 
 private extension View {
     func card(_ insets: EdgeInsets) -> some View {
-        self.padding(insets).modifier(CardBackground(radius: 16))
+        self.padding(insets).modifier(CardBackground(radius: 14))
     }
 }
 
@@ -264,30 +256,27 @@ struct ModeCard: View {
     let action: () -> Void
 
     @Environment(\.isEnabled) private var isEnabled
-    @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             HStack(alignment: .top, spacing: 12) {
-                IconBadge(symbol: symbol, color: isEnabled ? color : .gray, size: 36)
+                IconBadge(symbol: symbol, color: isEnabled ? color : .gray, size: 32)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.callout.weight(.semibold)).foregroundStyle(.primary)
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(3)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                     if let note {
                         Text(note).font(.caption2.weight(.medium)).foregroundStyle(.orange)
                     }
                 }
                 Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity, minHeight: 64, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .topLeading)
+            .padding(6)
             .contentShape(Rectangle())
-            .card(14, radius: 14)
-            .scaleEffect(hovering && isEnabled ? 1.02 : 1)
-            .opacity(isEnabled ? 1 : 0.6)
         }
-        .buttonStyle(.plain)
-        .onHover { hovering in
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.7)) { self.hovering = hovering }
-        }
+        .glassTileStyle()
     }
 }

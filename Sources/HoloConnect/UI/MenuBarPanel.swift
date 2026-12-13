@@ -10,7 +10,7 @@ struct MenuBarPanel: View {
         VStack(alignment: .leading, spacing: 14) {
             if let device = model.device {
                 HStack(spacing: 12) {
-                    IconBadge(symbol: "smartphone", color: .green, size: 38)
+                    PhoneGlyph(connected: true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(device.name).font(.headline).lineLimit(1)
                         HStack(spacing: 4) {
@@ -26,11 +26,16 @@ struct MenuBarPanel: View {
                     }
                     Spacer()
                     if let battery = device.info.battery {
-                        RingGauge(value: Double(battery.level) / 100, tint: battery.level <= 20 ? .orange : .green, lineWidth: 4)
-                            .frame(width: 26, height: 26)
+                        Image(systemName: Self.batterySymbol(level: battery.level, charging: battery.isCharging))
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(battery.level <= 20 && !battery.isCharging ? Color.orange : Color.primary,
+                                             battery.isCharging ? Color.green : Color.secondary)
+                            .font(.title3)
+                            .help("\(battery.level)%")
                     }
                 }
 
+                GlassGroup(spacing: 8) {
                 HStack(spacing: 8) {
                     PanelButton(title: "Mirror", symbol: "rectangle.on.rectangle", isOn: model.mirror.isMirroringScreen(device.id)) {
                         model.mirror.start(.screen, on: device)
@@ -38,6 +43,7 @@ struct MenuBarPanel: View {
                     PanelButton(title: "Screenshot", symbol: "camera.viewfinder") { model.takeScreenshot() }
                     PanelButton(title: "Files", symbol: "folder.fill") { open(.location(.internalStorage)) }
                     PanelButton(title: "Photos", symbol: "photo.on.rectangle.angled") { open(.photos) }
+                }
                 }
 
                 let sessions = model.mirror.sessions(for: device.id)
@@ -56,7 +62,7 @@ struct MenuBarPanel: View {
                 }
             } else {
                 HStack(spacing: 12) {
-                    IconBadge(symbol: "smartphone", color: .gray, size: 38)
+                    PhoneGlyph(connected: false)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("No Phone Connected").font(.headline)
                         Text("Plug in your phone or pair over Wi‑Fi.").font(.caption).foregroundStyle(.secondary)
@@ -90,6 +96,17 @@ struct MenuBarPanel: View {
         .task { model.start() }
     }
 
+    static func batterySymbol(level: Int, charging: Bool) -> String {
+        if charging { return "battery.100percent.bolt" }
+        switch level {
+        case ..<13: return "battery.0percent"
+        case ..<38: return "battery.25percent"
+        case ..<63: return "battery.50percent"
+        case ..<88: return "battery.75percent"
+        default: return "battery.100percent"
+        }
+    }
+
     private func open(_ item: SidebarItem?) {
         if let item { model.select(item) }
         openWindow(id: "main")
@@ -104,20 +121,35 @@ struct PanelButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
+        VStack(spacing: 6) {
+            // A round Liquid Glass control, tinted when on, like Control Center.
+            Button(action: action) {
                 Image(systemName: symbol)
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(isOn ? Color.white : Color.primary)
                     .frame(width: 42, height: 42)
-                    .background(Circle().fill(isOn ? Color.accentColor : Color.primary.opacity(0.08)))
-                Text(title)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .contentShape(Circle())
             }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .glassBackground(in: Circle(), tint: isOn ? .accentColor : nil, interactive: true)
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
-        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// The phone glyph used for the connected phone (sidebar header, menu bar panel).
+struct PhoneGlyph: View {
+    let connected: Bool
+    var size: CGFloat = 36
+
+    var body: some View {
+        Image(systemName: connected ? "smartphone" : "iphone.slash")
+            .font(.system(size: size * 0.47, weight: .medium))
+            .foregroundStyle(connected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            .frame(width: size, height: size)
+            .background(.quinary, in: Circle())
     }
 }

@@ -23,6 +23,7 @@ struct NotificationsView: View {
             if continuity.notifications.isEmpty {
                 ContentUnavailableView("No Notifications", systemImage: "bell.slash",
                                        description: Text("New notifications from \(device.name) appear here and on your Mac."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
@@ -86,9 +87,10 @@ private struct NotificationGroup: View {
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
-                    .modifier(CardBackground(radius: 14))
                 }
                 .buttonStyle(.plain)
+                // Notification platters are Liquid Glass, like Notification Center.
+                .glassBackground(in: RoundedRectangle(cornerRadius: 18, style: .continuous), interactive: true)
             }
         }
         .task(id: package) {

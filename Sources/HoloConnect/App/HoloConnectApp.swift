@@ -37,6 +37,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Also makes `swift run` behave like a real app (Dock icon, focus).
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
+        // Diagnostics: `-forceAppearance light|dark` (screenshots in either mode).
+        switch UserDefaults.standard.string(forKey: "forceAppearance") {
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: break
+        }
         if UserDefaults.standard.bool(forKey: "callAudioSelfTest") { CallAudioEngine.runSelfTest() }
     }
 

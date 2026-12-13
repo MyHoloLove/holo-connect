@@ -47,14 +47,12 @@ struct OverviewView: View {
                         ScreenPlaceholder()
                     }
                     if hoveringPhone {
-                        Color.black.opacity(0.35)
-                        VStack(spacing: 8) {
-                            Image(systemName: "rectangle.on.rectangle")
-                                .font(.system(size: 28, weight: .medium))
-                            Text("Mirror Screen").font(.callout.weight(.semibold))
-                        }
-                        .foregroundStyle(.white)
-                        .transition(.opacity)
+                        Label("Mirror Screen", systemImage: "rectangle.on.rectangle")
+                            .font(.callout.weight(.semibold))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 9)
+                            .glassBackground(in: Capsule())
+                            .transition(.opacity.combined(with: .scale(scale: 0.92)))
                     }
                 }
             }
@@ -124,27 +122,26 @@ struct OverviewView: View {
             batteryCard
             storageCard
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var batteryCard: some View {
         let battery = device.info.battery
         let level = battery?.level ?? 0
         let tint: Color = level <= 10 ? .red : (level <= 20 && !(battery?.isCharging ?? false) ? .orange : .green)
-        return HStack(spacing: 16) {
-            ZStack {
-                RingGauge(value: Double(level) / 100, tint: tint, lineWidth: 7)
-                VStack(spacing: 0) {
-                    if battery?.isCharging == true {
-                        Image(systemName: "bolt.fill").font(.caption2).foregroundStyle(tint)
-                    }
-                    Text(battery == nil ? "--" : "\(level)%")
-                        .font(.system(.title3, design: .rounded).weight(.semibold))
-                        .contentTransition(.numericText())
-                }
+        return HStack(spacing: 14) {
+            Gauge(value: Double(level), in: 0...100) {
+                Image(systemName: battery?.isCharging == true ? "bolt.fill" : "battery.100")
+            } currentValueLabel: {
+                Text(battery == nil ? "--" : "\(level)")
+                    .contentTransition(.numericText())
             }
-            .frame(width: 70, height: 70)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Battery").font(.headline)
+            .gaugeStyle(.accessoryCircularCapacity)
+            .tint(tint)
+            VStack(alignment: .leading, spacing: 3) {
+                Label("Battery", systemImage: battery?.isCharging == true ? "bolt.fill" : "battery.75percent")
+                    .font(.headline)
+                    .labelStyle(.titleOnly)
                 Text(batteryStatus(battery)).foregroundStyle(.secondary)
                 if let temperature = battery?.temperature {
                     Text(String(format: "%.1f °C", temperature)).font(.caption).foregroundStyle(.tertiary)
@@ -152,7 +149,7 @@ struct OverviewView: View {
             }
             Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .card()
     }
 
@@ -167,7 +164,6 @@ struct OverviewView: View {
         let storage = device.info.storage
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                IconBadge(symbol: "internaldrive", color: .blue, size: 28)
                 Text("Storage").font(.headline)
                 Spacer()
                 if let storage {
@@ -175,12 +171,14 @@ struct OverviewView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            CapacityBar(fraction: storage?.fraction ?? 0, tint: .blue)
+            ProgressView(value: min(1, storage?.fraction ?? 0))
+                .progressViewStyle(.linear)
+                .tint(.blue)
             Text(storage.map { "\(Format.bytes($0.used)) of \(Format.bytes($0.total)) used" } ?? "Unavailable")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity, minHeight: 70)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .card()
     }
 
@@ -189,6 +187,7 @@ struct OverviewView: View {
     private var quickActions: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Quick Actions").font(.title3.weight(.semibold))
+            GlassGroup(spacing: 12) {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
                 ActionTile(title: "Mirror Screen", subtitle: "Control from your Mac", symbol: "rectangle.on.rectangle", color: .blue) {
                     model.mirror.start(.screen, on: device)
@@ -210,6 +209,7 @@ struct OverviewView: View {
                 ActionTile(title: "Lock or Wake", subtitle: "Press the power key", symbol: "lock.fill", color: .gray) {
                     model.sendKey(26)
                 }
+            }
             }
         }
     }
@@ -251,13 +251,15 @@ struct OverviewView: View {
                 Text("Control what’s playing on your phone").font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            HStack(spacing: 6) {
-                MediaButton(symbol: "backward.fill") { model.sendKey(88) }
-                MediaButton(symbol: "playpause.fill", large: true) { model.sendKey(85) }
-                MediaButton(symbol: "forward.fill") { model.sendKey(87) }
-                Divider().frame(height: 22).padding(.horizontal, 6)
-                MediaButton(symbol: "speaker.wave.1.fill") { model.sendKey(25) }
-                MediaButton(symbol: "speaker.wave.3.fill") { model.sendKey(24) }
+            GlassGroup(spacing: 8) {
+                HStack(spacing: 8) {
+                    MediaButton(symbol: "backward.fill", help: "Previous") { model.sendKey(88) }
+                    MediaButton(symbol: "playpause.fill", large: true, help: "Play or Pause") { model.sendKey(85) }
+                    MediaButton(symbol: "forward.fill", help: "Next") { model.sendKey(87) }
+                    MediaButton(symbol: "speaker.wave.1.fill", help: "Volume Down") { model.sendKey(25) }
+                        .padding(.leading, 8)
+                    MediaButton(symbol: "speaker.wave.3.fill", help: "Volume Up") { model.sendKey(24) }
+                }
             }
         }
         .card()
@@ -279,22 +281,24 @@ struct OverviewView: View {
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                     HStack {
-                        Text(row.0).foregroundStyle(.secondary)
-                        Spacer()
-                        Text(row.1).textSelection(.enabled)
+                        Text(row.0)
+                        Spacer(minLength: 16)
+                        Text(row.1)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
                     }
                     .padding(.vertical, 9)
                     if index < rows.count - 1 { Divider() }
                 }
             }
-            .card(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+            .card(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 14))
         }
     }
 }
 
 private extension View {
     func card(_ insets: EdgeInsets) -> some View {
-        self.padding(insets).modifier(CardBackground(radius: 16))
+        self.padding(insets).modifier(CardBackground(radius: 14))
     }
 }
 
@@ -305,12 +309,10 @@ struct ActionTile: View {
     let color: Color
     let action: () -> Void
 
-    @State private var hovering = false
-
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 12) {
-                IconBadge(symbol: symbol, color: color, size: 34)
+            VStack(alignment: .leading, spacing: 10) {
+                IconBadge(symbol: symbol, color: color, size: 30)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(.callout.weight(.semibold))
@@ -324,33 +326,28 @@ struct ActionTile: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(6)
             .contentShape(Rectangle())
-            .card(14, radius: 14)
-            .scaleEffect(hovering ? 1.025 : 1)
         }
-        .buttonStyle(.plain)
-        .onHover { hovering in
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.7)) { self.hovering = hovering }
-        }
+        .glassTileStyle()
     }
 }
 
 struct MediaButton: View {
     let symbol: String
     var large = false
+    var help: String = ""
     let action: () -> Void
-    @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: large ? 15 : 12, weight: .semibold))
-                .frame(width: large ? 38 : 30, height: large ? 38 : 30)
-                .background(Circle().fill(Color.primary.opacity(hovering ? 0.12 : 0.06)))
-                .contentShape(Circle())
+                .frame(width: large ? 26 : 18, height: large ? 26 : 18)
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
+        .glassCircleStyle()
+        .controlSize(large ? .large : .regular)
+        .help(help)
     }
 }
 

@@ -44,6 +44,7 @@ answer calls, send messages and share your clipboard. A native macOS app that fe
 - A Control Center–style **menu bar** panel with battery, mirroring, screenshots and file sending.
 - Live preview, battery, storage, screenshots, media and volume controls, and "open this link on my phone".
 - **Updates itself** from GitHub Releases: it asks before installing, then downloads, verifies and relaunches.
+- **A native Mac design**, built from Apple's own components: system gauges, grouped sections, toolbar search and empty states, with **Liquid Glass** controls on macOS 26 and later (glass dial pad, call buttons, media controls, quick actions, notification platters and message composer).
 
 <p align="center">
   <img src="docs/screenshots/mirroring.png" alt="Mirroring" width="49%">

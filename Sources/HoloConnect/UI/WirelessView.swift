@@ -182,6 +182,7 @@ struct WirelessView: View {
                     if let adb = model.adb { pairing.pair(address: pairAddress, code: pairCode, adb: adb) }
                 }
                 .disabled(pairAddress.isEmpty || pairCode.isEmpty || pairing.isBusy)
+                .glassStyle()
             }
             .textFieldStyle(.roundedBorder)
         }
@@ -203,6 +204,7 @@ struct WirelessView: View {
                     .onSubmit(connect)
                 Button("Connect", action: connect)
                     .disabled(connectAddress.isEmpty || pairing.isBusy)
+                    .glassStyle()
             }
         }
         .card()

@@ -192,7 +192,7 @@ struct SetupStep: View {
                 .font(.system(.callout, design: .rounded).weight(.bold))
                 .foregroundStyle(.white)
                 .frame(width: 26, height: 26)
-                .background(Circle().fill(Color.accentColor.gradient))
+                .background(Circle().fill(Color.accentColor))
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.headline)
                 Text(detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
