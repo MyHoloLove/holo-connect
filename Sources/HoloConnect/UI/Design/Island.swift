@@ -176,7 +176,7 @@ struct PhonePopover: View {
                         Button("Switch to Wi‑Fi") { model.pairing.switchToWiFi(device, adb: adb); close() }
                             .disabled(device.info.wifiIP == nil)
                     } else if device.isWireless {
-                        Button("Disconnect Wi‑Fi") { model.pairing.disconnectWireless(device, adb: adb); close() }
+                        Button("Disconnect Wi‑Fi") { model.keeper.disconnect(device); close() }
                     }
                 }
                 Button("Restart Connection") { model.devices.restartServer(); close() }

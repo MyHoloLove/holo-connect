@@ -17,6 +17,7 @@ struct WirelessView: View {
                 HStack(alignment: .top, spacing: Style.gap) {
                     qrCard.frame(width: 380)
                     VStack(spacing: Style.gap) {
+                        if !model.keeper.phones.isEmpty || model.keeper.isNetworkDenied || model.devices.isUSBBlocked { yourPhones }
                         otherWays
                         if let message = pairing.message {
                             HStack(spacing: 10) {
@@ -130,7 +131,7 @@ struct WirelessView: View {
                           status: onWiFi ? ("Connected over Wi‑Fi\(device.map { " at \($0.serial)" } ?? "")", Style.green) : nil) {
             if let device, device.isWireless {
                 Button("Disconnect") {
-                    if let adb = model.adb { pairing.disconnectWireless(device, adb: adb) }
+                    if let adb = model.adb { model.keeper.disconnect(device) }
                 }
                 .glassStyle()
             }
@@ -145,6 +146,28 @@ struct WirelessView: View {
                 .help(device.info.wifiIP == nil ? "Connect your phone to Wi‑Fi first" : "Keep working after you unplug the cable (\(device.info.wifiIP!))")
             }
         }
+    }
+
+    // MARK: Your phones
+
+    private var yourPhones: some View {
+        @Bindable var keeper = model.keeper
+        return VStack(alignment: .leading, spacing: 14) {
+            CardHeader(title: "Your phones", subtitle: "They connect by themselves when they’re on this Wi‑Fi or plugged in.").padding(.leading, 8)
+            SavedPhonesList()
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Stay reachable").font(.system(size: 13, weight: .medium))
+                    Text("Android turns Wireless debugging off when the phone leaves Wi‑Fi. This turns it back on when it returns.")
+                        .font(.system(size: 12)).foregroundStyle(Style.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 12)
+                Toggle("Stay reachable", isOn: $keeper.staysReachable).toggleStyle(SwitchStyle())
+            }
+            .padding(.horizontal, 8)
+        }
+        .padding(14).padding(.top, 6)
+        .card()
     }
 
     // MARK: Other ways
@@ -182,11 +205,13 @@ struct WirelessView: View {
             .padding(.trailing, 22)
             .padding(.bottom, 12)
 
-            if !pairing.nearby.isEmpty {
+            // Saved phones are above, by name.
+            let others = pairing.nearby.filter { service in !model.keeper.phones.contains { service.name.hasPrefix("adb-" + $0.id) } }
+            if !others.isEmpty {
                 Rectangle().fill(Style.hairline).frame(height: 1).padding(.leading, 74).padding(.trailing, 22)
-                ForEach(pairing.nearby) { service in
+                ForEach(others) { service in
                     IconRow(symbol: "smartphone", title: service.name, subtitle: service.address,
-                            divider: service.id != pairing.nearby.last?.id) {
+                            divider: service.id != others.last?.id) {
                         Button("Connect") {
                             if let adb = model.adb { pairing.connect(address: service.address, adb: adb) }
                         }

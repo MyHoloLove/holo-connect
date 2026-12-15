@@ -84,7 +84,7 @@ struct OverviewView: View {
     // MARK: Header
 
     private var header: some View {
-        PageHeader(title: device.name, status: (facts, Style.green)) {
+        PageHeader(title: device.name, status: (facts, Style.green), beside: AnyView(PhoneSwitcher())) {
             CircleButton(symbol: "camera.viewfinder", help: "Take a screenshot of your phone") { model.takeScreenshot() }
             CircleButton(symbol: "link", help: "Open a link on your phone") {
                 linkText = Self.clipboardLink() ?? ""

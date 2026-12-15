@@ -132,14 +132,51 @@ struct CommandBox: View {
     }
 }
 
-/// Shown when no phone is connected.
+/// Shown when no phone is connected: your saved phones and what's happening with them, or how to
+/// connect the first one.
 struct ConnectPhoneView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let plugged = model.devices.unreachableUSB.first
+        if plugged == nil, !model.keeper.phones.isEmpty { lookingForSaved } else { firstPhone(plugged) }
+    }
+
+    private var lookingForSaved: some View {
+        let phones = model.keeper.phones
+        let statuses = phones.map { model.keeper.status[$0.id] ?? .searching }
+        let off = zip(phones, statuses).first { $0.1 == .debuggingOff }?.0
+        return ScrollView {
+            VStack(spacing: 26) {
+                PulsingPhone()
+                VStack(spacing: 8) {
+                    Text(statuses.contains(.connecting) ? "Connecting…" : (phones.count == 1 ? "Looking for \(phones[0].name)" : "Looking for Your Phones"))
+                        .heading(34)
+                        .contentTransition(.opacity)
+                    Text(off.map { "\($0.name) is here, but its Wireless debugging is off. Plug it in for a moment and holo.connect turns it back on, or switch it on in Developer options." }
+                         ?? (statuses.contains(.locating) ? "It’s on your Wi‑Fi. This takes a few seconds." : "It connects by itself as soon as it’s on this Wi‑Fi or plugged in."))
+                        .font(.system(size: 15))
+                        .foregroundStyle(Style.secondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 520)
+                }
+                SavedPhonesList()
+                    .padding(12)
+                    .card()
+                    .frame(maxWidth: 540)
+                Button { model.select(.wireless) } label: { Label("Add a Phone", systemImage: "plus").padding(.horizontal, 4) }
+                    .glassStyle()
+                    .controlSize(.large)
+            }
+            .padding(40)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func firstPhone(_ plugged: USBPhone?) -> some View {
         let brand = plugged?.brand ?? .other
-        ScrollView {
+        return ScrollView {
             VStack(spacing: 30) {
                 PulsingPhone()
                 VStack(spacing: 8) {
@@ -155,6 +192,7 @@ struct ConnectPhoneView: View {
                             .padding(.top, 4)
                     }
                 }
+                if model.keeper.isNetworkDenied || model.devices.isUSBBlocked { SavedPhonesList().padding(12).card().frame(maxWidth: 540) }
                 VStack(alignment: .leading, spacing: 18) {
                     SetupStep(number: 1, title: "Turn on Developer options", detail: brand.developerOptionsHint)
                     SetupStep(number: 2, title: "Turn on USB debugging", detail: brand.usbDebuggingHint)

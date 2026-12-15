@@ -59,7 +59,7 @@ struct DetailRouter: View {
                 ProgressView()
                     .controlSize(.large)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let pending = model.devices.pending.first {
+            } else if let pending = model.devices.pending.first(where: { !$0.isWireless || $0.state == .unauthorized }) {
                 AuthorizeView(listing: pending)
             } else {
                 ConnectPhoneView()

@@ -47,7 +47,9 @@ answer calls, send messages and share your clipboard. A native macOS app that fe
 - **Send files from anywhere.** Drop files on holo.connect’s Dock icon, use **Open With › holo.connect**, or press ⇧⌘U. They land in your phone's Downloads folder.
 
 ### And
-- Wireless connection by **QR code**, pairing code, or one click to switch a USB connection to Wi‑Fi.
+- **Connects by itself.** holo.connect remembers your phones and never stops looking for them: a saved phone is back within moments of joining your Wi‑Fi, the Mac waking up, or a cable going in. Plug a phone in once and its Wi‑Fi connection is ready too, so you can pull the cable and carry on.
+- **Your phones**, with what's happening to each: connected, being looked for, or here with Wireless debugging off. Switch between them from the arrow next to the phone's name.
+- First connection by USB, **QR code** or pairing code.
 - An **Overview of your phone's day**, drawn from Android's own records: the phone's live screen, a **24-hour battery timeline** that shows when it was in use, charging or idle (point at it to read any moment), **screen time** by hour with pickups and top apps, messages per day, storage by type, what's playing, and the latest from your phone. Drop files anywhere on it to send them.
 - A Control Center–style **menu bar** panel.
 - Screenshots, media controls, and "open this link on my phone".
@@ -94,7 +96,9 @@ holo.connect checks this repository's releases at launch and every few hours. Wh
 
 holo.connect recognizes a phone that's plugged in with USB debugging off, and shows the steps for that brand.
 
-**Go wireless (optional):** open **Wireless** in holo.connect and scan the QR code from **Developer options › Wireless debugging › Pair device with QR code** (Android 11+), or click **Switch** to move a USB-connected phone to Wi‑Fi.
+**Go wireless:** connect the phone with the cable once. On Android 11 or later, holo.connect turns on **Wireless debugging** and connects over Wi‑Fi as well, so the cable can come out. Without a cable, open **Wireless** and scan the QR code from **Developer options › Wireless debugging › Pair device with QR code**.
+
+Android turns Wireless debugging off whenever the phone leaves Wi‑Fi or restarts. **Wireless › Stay reachable** (on by default) has the phone turn it back on when it rejoins Wi‑Fi. After a restart, plug the phone in for a moment, or turn it on in Developer options.
 
 **Talk on calls from your Mac:** calls you place or answer in holo.connect play through your Mac's speakers and use its microphone (Android 13 or later; allow microphone access the first time). For a call you picked up on the phone, click **Move call to this Mac** in the call alert. Pairing the phone over Bluetooth in **Calls** is optional and adds dialing, answering and caller ID through the hands-free link.
 
@@ -119,6 +123,8 @@ holo.connect recognizes a phone that's plugged in with USB debugging off, and sh
 Everything stays between your Mac and your phone, with no cloud, account or companion app to install. The only thing holo.connect fetches from the internet is its own updates, from this repository's GitHub Releases.
 
 - **Device access** uses `adb`, over USB or Wi‑Fi.
+- **Staying connected:** holo.connect listens for phones announcing Wireless debugging (Bonjour) and asks each saved phone's last address every few seconds. Android picks a new port each time, and some phones don't announce it, so a phone that's on the network but not where it was is tracked down by its hardware address and by asking its ports, recognizing `adb` by how it answers (about six seconds). Wi‑Fi connections that stop answering are dropped, and everything is looked at again at once when the Mac wakes, the network changes or something is plugged in. **Stay reachable** leaves a small shell script running on the phone (in `/data/local/tmp`) that turns Wireless debugging back on after the phone has been off Wi‑Fi. It ends when the phone restarts, or when you turn the option off. Android's own list of trusted networks still applies.
+- **When macOS is in the way:** `adb`'s background server keeps the identity of the app that started it, so after an update macOS silently drops its local network traffic. holo.connect notices that it can reach the phone while `adb` can't, and starts `adb` again. It also notices when macOS is charging a phone but holding back its data until you click **Allow**, and says so.
 - **Mirroring** runs scrcpy's server on the phone. holo.connect implements its protocol natively and decodes the H.264 video with VideoToolbox, then draws it in its own windows.
 - **Clipboard sync** keeps a lightweight scrcpy control channel open in the background (no video, and the phone's screen stays off).
 - **Call audio** travels over the adb connection, not Bluetooth: current macOS refuses the Bluetooth voice link (SCO) for apps. A small helper ([`android/call-audio`](android/call-audio)) runs on the phone as the shell user, which on Android 13+ holds `CALL_AUDIO_INTERCEPTION`. It records the other party through call redirection and plays the Mac's microphone into the call, as 16 kHz PCM. On the Mac, `AVAudioEngine` with voice processing cancels echo.
@@ -157,7 +163,8 @@ The app icon is `Resources/AppIcon.icon`, which opens in Apple's Icon Composer. 
 ```
 Sources/HoloConnect/
   App/                 App entry, commands, shared state
-  Core/                adb wrapper, devices, transfers, wireless pairing, libraries, updater
+  Core/                adb wrapper, transfers, libraries, updater
+  Core/Connection/     Finding, connecting and remembering phones, USB detection, wireless pairing
   Core/APK/            Android binary XML / resources.arsc readers, icon renderer
   Core/Mirror/         scrcpy protocol client, H.264 + audio decoding, touch translation
   Core/Continuity/     Clipboard bridge, messages, calls, call audio, notifications, Bluetooth hands-free
@@ -172,7 +179,7 @@ scripts/               build.sh, make-dmg.sh, build-call-helper.sh, make-icon.sh
 ## Troubleshooting
 
 - **Taps don't work while mirroring on Xiaomi:** turn on **USB debugging (Security settings)** in Developer options.
-- **Phone not found:** unplug and reconnect, unlock the phone, and accept the USB debugging prompt. **Settings › Advanced › Restart ADB Server** can help.
+- **Phone not found:** look at **Wireless › Your phones**, which says what's wrong. For a cable, unlock the phone and accept the USB debugging prompt. If your Mac is blocking the cable, plug it in again and click **Allow**, or set **System Settings › Privacy & Security › Allow accessories to connect** to **Automatically When Unlocked**. For Wi‑Fi, check that the phone and Mac are on the same network, that Wireless debugging is on, and that holo.connect is allowed in **System Settings › Privacy & Security › Local Network**. What happened is in `~/Library/Logs/holo.connect/connection.log`.
 - **Desktop Mode is black on some phones:** some launchers leave the extra screen empty. Use holo.connect’s app grid (it opens automatically) or the Dock.
 - **Sending SMS** uses Android's built-in SMS service and is matched to Android 16. If your phone rejects it, holo.connect shows the error.
 - **Bluetooth pairing fails:** start it from **Calls**, check that the codes match, and click **Pair** on both the Mac and the phone within about 30 seconds.

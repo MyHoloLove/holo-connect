@@ -62,12 +62,12 @@ struct ADB: Sendable {
     // MARK: Devices
 
     func listDevices() async throws -> [DeviceListing] {
-        let r = try await run(["devices", "-l"], timeout: 15)
+        let r = try await run(["devices", "-l"], timeout: 6)
         return DeviceListing.parse(r.out)
     }
 
     func hardwareSerial(_ serial: String) async -> String? {
-        let out = try? await shell(serial, "getprop ro.serialno", timeout: 8)
+        let out = try? await shell(serial, "getprop ro.serialno", timeout: 5)
         let value = out?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return value.isEmpty ? nil : value
     }
@@ -254,8 +254,8 @@ struct ADB: Sendable {
         }
     }
 
-    func connect(_ address: String) async throws {
-        let r = try await run(["connect", address], timeout: 20)
+    func connect(_ address: String, timeout: TimeInterval = 20) async throws {
+        let r = try await run(["connect", address], timeout: timeout)
         let text = (r.out + r.err).lowercased()
         guard text.contains("connected to"), !text.contains("failed"), !text.contains("cannot") else {
             throw ShellError.failed(r.message.isEmpty ? "Couldn’t connect to \(address)." : r.message)
@@ -264,6 +264,37 @@ struct ADB: Sendable {
 
     func disconnect(_ address: String) async {
         _ = try? await run(["disconnect", address], timeout: 10)
+    }
+
+    /// Drops and remakes a connection that's stuck ("offline").
+    func reconnect(_ serial: String) async {
+        _ = try? await run(["-s", serial, "reconnect"], timeout: 8)
+    }
+
+    /// Whether the phone still answers on a connection.
+    func answers(_ serial: String) async -> Bool {
+        (try? await run(["-s", serial, "shell", "true"], timeout: 5))?.ok == true
+    }
+
+    /// Where Wireless debugging is listening, turning it on first if it's off. Nil when the phone
+    /// isn't on Wi‑Fi or doesn't allow it.
+    func wirelessDebugging(_ serial: String) async -> (address: String, ports: [UInt16], mac: String?)? {
+        // Some phones don't say the port, so also list what the shell's user (2000, adb) listens on.
+        let script = """
+        ip -f inet addr show wlan0 2>/dev/null | grep -o 'inet [0-9.]*'; \
+        cmd wifi status 2>/dev/null | grep -o 'MAC: [0-9a-fA-F:]*' | head -1; \
+        [ "$(settings get global adb_wifi_enabled)" = 1 ] || { settings put global adb_wifi_enabled 1; sleep 2; }; \
+        echo "port $(getprop service.adb.tls.port)"; \
+        cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | awk '$4=="0A" && $8==2000 {n=split($2,a,":"); print "hex " a[n]}'
+        """
+        guard let out = try? await shell(serial, script, timeout: 15),
+              let address = out.firstMatch(#"inet (\d+\.\d+\.\d+\.\d+)"#)?.first else { return nil }
+        var ports: [UInt16] = []
+        for line in out.split(whereSeparator: \.isNewline).map(String.init) {
+            let port = line.firstMatch(#"^port (\d+)"#)?.first.flatMap { UInt16($0) } ?? line.firstMatch(#"^hex ([0-9A-Fa-f]+)"#)?.first.flatMap { UInt16($0, radix: 16) }
+            if let port, port > 1024, !ports.contains(port) { ports.append(port) }
+        }
+        return (address, ports, out.firstMatch(#"MAC: ([0-9a-fA-F:]{11,17})"#)?.first)
     }
 
     func enableTCPIP(_ serial: String, port: Int = 5555) async throws {

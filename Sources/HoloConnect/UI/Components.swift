@@ -26,15 +26,21 @@ struct PageHeader<Actions: View>: View {
     let title: String
     var subtitle: String?
     var status: (text: String, color: Color)?
+    /// A control right after the title.
+    var beside: AnyView?
     @ViewBuilder var actions: Actions
 
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .heading(21, .semibold)
-                    .lineLimit(1)
-                    .accessibilityAddTraits(.isHeader)
+                HStack(spacing: 8) {
+                    Text(title)
+                        .heading(21, .semibold)
+                        .lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
+                    beside
+                }
+                .frame(height: 25)
                 if let status {
                     StatusLine(text: status.text, color: status.color)
                 } else if let subtitle {

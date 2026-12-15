@@ -45,6 +45,7 @@ enum Preferences {
 final class AppModel {
     let toolchain = Toolchain()
     let devices = DeviceManager()
+    let keeper = ConnectionKeeper()
     let transfers = TransferManager()
     let mirror = MirrorManager()
     let pairing = WirelessPairing()
@@ -84,13 +85,21 @@ final class AppModel {
             self?.phoneScreen = nil
             self?.phoneIsAsleep = false
         }
+        devices.onUSBBlocked = { [weak self] in
+            self?.showToast("cable.connector.slash", "Your Mac is blocking the cable. Plug it in again and click Allow", isError: true)
+        }
         mirror.onScreenshot = { [weak self] in self?.takeScreenshot() }
         continuity.appName = { [weak self] package in
             self?.apps.apps.first { $0.package == package }?.name ?? AppNaming.name(for: package)
         }
         continuity.appIconImage = { [weak self] package in self?.appIcons.cached(package)?.image }
         continuity.openApp = { [weak self] package in self?.openPhoneApp(package) }
-        devices.onChange = { [weak self] in self?.updateContinuity() }
+        devices.onChange = { [weak self] in
+            self?.keeper.devicesChanged()
+            self?.updateContinuity()
+        }
+        devices.remembered = { [weak self] id in self?.keeper.phones.first { $0.id == id }?.info }
+        devices.isBusy = { [weak self] in self.map { !$0.mirror.sessions.isEmpty || $0.transfers.hasActive } ?? false }
         NotificationCenter.default.addObserver(forName: .holoSendFiles, object: nil, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
                 guard let urls = note.object as? [URL] else { return }
@@ -151,6 +160,7 @@ final class AppModel {
         mirror.scrcpyPath = toolchain.scrcpyPath
         mirror.scrcpyVersion = toolchain.scrcpyVersion
         devices.start(adb: toolchain.adb)
+        keeper.start(adb: toolchain.adb, devices: devices)
         updateContinuity()
     }
 

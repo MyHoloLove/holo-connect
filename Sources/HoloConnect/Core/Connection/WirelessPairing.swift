@@ -118,15 +118,6 @@ final class WirelessPairing {
         }
     }
 
-    func disconnectWireless(_ device: Device, adb: ADB) {
-        run {
-            for connection in device.connections where connection.kind == .wifi {
-                await adb.disconnect(connection.serial)
-            }
-            return "Disconnected Wi‑Fi"
-        }
-    }
-
     private func run(_ work: @escaping () async throws -> String) {
         isBusy = true
         message = nil

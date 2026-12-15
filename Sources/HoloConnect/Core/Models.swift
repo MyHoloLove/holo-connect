@@ -12,14 +12,25 @@ struct DeviceListing: Hashable, Sendable {
     let state: State
     let model: String?
 
-    var isWireless: Bool { serial.contains(":") || serial.contains("_adb-tls-connect") }
+    var isWireless: Bool { serial.contains(":") || serial.contains("._adb") }
+
+    /// The phone's own serial number, when adb's name for it says so: USB connections are named
+    /// after it, and ones found on the network are "adb-<serial>-<random>._adb-tls-connect._tcp".
+    var knownID: String? {
+        if !isWireless { return serial }
+        guard serial.hasPrefix("adb-"), let service = serial.range(of: "._adb") else { return nil }
+        let name = serial[serial.index(serial.startIndex, offsetBy: 4)..<service.lowerBound]
+        guard serial.contains("._adb-tls"), let dash = name.lastIndex(of: "-") else { return String(name) }
+        return String(name[..<dash])
+    }
 
     static func parse(_ text: String) -> [DeviceListing] {
         text.split(whereSeparator: \.isNewline).compactMap { raw in
             let line = raw.trimmingCharacters(in: .whitespaces)
             guard !line.isEmpty, !line.hasPrefix("List of devices"), !line.hasPrefix("*") else { return nil }
-            let parts = line.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
-            guard parts.count >= 2 else { return nil }
+            // A name found on the network can have a space in it: "adb-a1b2c3-AbC (2)._adb-tls-connect._tcp".
+            guard let match = line.firstMatch(#"^(\S+(?: \(\d+\)\S*)?)\s+(\S+)(.*)$"#) else { return nil }
+            let parts = [match[0], match[1]] + match[2].split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
             let state: State = switch parts[1] {
             case "device": .device
             case "unauthorized": .unauthorized
@@ -39,21 +50,21 @@ struct DeviceListing: Hashable, Sendable {
     }
 }
 
-struct BatteryInfo: Hashable, Sendable {
+struct BatteryInfo: Codable, Hashable, Sendable {
     var level: Int
     var isCharging: Bool
     var isFull: Bool
     var temperature: Double?
 }
 
-struct StorageInfo: Hashable, Sendable {
+struct StorageInfo: Codable, Hashable, Sendable {
     var total: Int64
     var used: Int64
     var available: Int64
     var fraction: Double { total > 0 ? Double(used) / Double(total) : 0 }
 }
 
-struct DeviceInfo: Hashable, Sendable {
+struct DeviceInfo: Codable, Hashable, Sendable {
     var manufacturer = ""
     var brand = ""
     var model = ""
