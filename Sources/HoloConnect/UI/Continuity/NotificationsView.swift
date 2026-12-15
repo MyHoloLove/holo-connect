@@ -50,6 +50,7 @@ struct NotificationsView: View {
                 .background(Style.pill, in: Capsule())
                 .help("Show your phone’s notifications as Mac notifications")
             }
+            .padding(.bottom, PageHeaderMetrics.gap - 16)
             if apps.count > 1 {
                 ScrollView(.horizontal) {
                     HStack(spacing: 6) {

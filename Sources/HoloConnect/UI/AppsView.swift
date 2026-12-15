@@ -43,6 +43,7 @@ struct AppsView: View {
                 .prominentStyle()
                 .help("Install an APK file on your phone")
             }
+            .padding(.bottom, PageHeaderMetrics.gap - 14)
         Group {
             if library.isLoading && library.apps.isEmpty {
                 SkeletonGrid(minimum: 112, spacing: 10, named: true).padding(18)

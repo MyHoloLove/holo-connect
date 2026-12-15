@@ -13,11 +13,11 @@ struct RootView: View {
         ZStack(alignment: .top) {
             Style.canvas.movesWindow()
             DetailRouter()
-                .padding(.top, 30)
+                .padding(.top, PageHeaderMetrics.top)
                 .padding(.leading, Self.leadingInset)
             Rail()
                 .padding(.leading, 20)
-                .padding(.top, 116)
+                .padding(.top, PageHeaderMetrics.top + PageHeaderMetrics.height + PageHeaderMetrics.gap)
                 .padding(.bottom, 24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             Island()

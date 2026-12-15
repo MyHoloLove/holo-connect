@@ -20,7 +20,8 @@ struct StatusLine: View {
 
 // MARK: - Page header
 
-/// The top of a screen: its name, large and light, a line about it, and its actions.
+/// The top of a screen: its name on the same line as the window's buttons, a line about it, and
+/// its actions.
 struct PageHeader<Actions: View>: View {
     let title: String
     var subtitle: String?
@@ -29,11 +30,10 @@ struct PageHeader<Actions: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .heading(36)
+                    .heading(21, .semibold)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)
                 if let status {
                     StatusLine(text: status.text, color: status.color)
@@ -47,9 +47,18 @@ struct PageHeader<Actions: View>: View {
                 .controlSize(.large)
                 .fixedSize()
         }
-        .padding(.leading, 6)
-        .frame(height: 64)
+        // Lines up with the titles inside the cards below, clear of the window's buttons.
+        .padding(.leading, 22)
+        .frame(height: PageHeaderMetrics.height)
     }
+}
+
+enum PageHeaderMetrics {
+    /// Puts the title's middle level with the window's buttons.
+    static let top: CGFloat = 12
+    static let height: CGFloat = 46
+    /// From the header to the cards, on most screens.
+    static let gap: CGFloat = 22
 }
 
 extension PageHeader where Actions == EmptyView {

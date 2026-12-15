@@ -30,6 +30,7 @@ struct PhotosView: View {
                 .disabled(selection.isEmpty)
                 .help("Save the selected photos to \(Preferences.downloadFolder.lastPathComponent)")
             }
+            .padding(.bottom, PageHeaderMetrics.gap - 18) // the month's own margin makes up the rest
         Group {
             if library.isLoading && library.photos.isEmpty {
                 SkeletonGrid(minimum: tileSize, fill: Style.pill)

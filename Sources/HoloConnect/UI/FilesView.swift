@@ -36,7 +36,7 @@ struct FilesView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            header
+            header.padding(.bottom, PageHeaderMetrics.gap - 14)
             places
             VStack(spacing: 0) {
                 content.frame(maxWidth: .infinity, maxHeight: .infinity)
