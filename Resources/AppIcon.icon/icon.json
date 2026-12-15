@@ -1,66 +1,54 @@
 {
-  "fill": {
-    "solid": "srgb:0.04314,0.05098,0.07451,1.00000"
-  },
+  "fill-specializations": [
+    {
+      "value": {
+        "solid": "srgb:0.89412,0.96863,0.49412,1.00000"
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "solid": "srgb:0.04314,0.05098,0.07451,1.00000"
+      }
+    }
+  ],
   "groups": [
     {
       "layers": [
         {
-          "image-name": "shared.svg",
-          "name": "shared",
-          "glass": false
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.04314,0.05098,0.07451,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.89412,0.96863,0.49412,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            }
+          ],
+          "glass": false,
+          "image-name": "mark.svg",
+          "name": "mark"
         }
       ],
       "shadow": {
         "kind": "none",
         "opacity": 0.5
       },
+      "specular": false,
       "translucency": {
         "enabled": false,
         "value": 0.5
-      },
-      "specular": false
-    },
-    {
-      "layers": [
-        {
-          "image-name": "phone.svg",
-          "name": "phone",
-          "glass": false
-        }
-      ],
-      "shadow": {
-        "kind": "none",
-        "opacity": 0.5
-      },
-      "translucency": {
-        "enabled": false,
-        "value": 0.5
-      },
-      "specular": false
-    },
-    {
-      "layers": [
-        {
-          "image-name": "mac.svg",
-          "name": "mac",
-          "glass": false
-        },
-        {
-          "image-name": "circle.svg",
-          "name": "circle",
-          "glass": false
-        }
-      ],
-      "shadow": {
-        "kind": "none",
-        "opacity": 0.5
-      },
-      "translucency": {
-        "enabled": false,
-        "value": 0.5
-      },
-      "specular": false
+      }
     }
   ],
   "supported-platforms": {
