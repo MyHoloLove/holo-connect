@@ -28,7 +28,7 @@ struct HoloConnectApp: App {
             MenuBarPanel()
                 .environment(model)
         } label: {
-            Image(systemName: "smartphone")
+            Image(nsImage: LogoMark.menuBarImage)
         }
         .menuBarExtraStyle(.window)
     }

@@ -21,10 +21,6 @@ fi
 swift build -c "$CONFIG" ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"}
 BIN="$(swift build -c "$CONFIG" ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} --show-bin-path)/HoloConnect"
 
-if [ ! -f Resources/AppIcon.icns ]; then
-  swift scripts/make-icon.swift Resources
-fi
-
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/HoloConnect"
@@ -34,6 +30,8 @@ SDK_VERSION="$(xcrun --show-sdk-version)"
 xcrun vtool -set-build-version macos 14.0 "$SDK_VERSION" -replace -output "$APP/Contents/MacOS/HoloConnect.tmp" "$APP/Contents/MacOS/HoloConnect"
 mv "$APP/Contents/MacOS/HoloConnect.tmp" "$APP/Contents/MacOS/HoloConnect"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+# The app icon (see scripts/make-icon.sh): layered glass for macOS 26+, a picture for earlier ones.
+cp Resources/Assets.car "$APP/Contents/Resources/Assets.car"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # The phone-side call audio helper (built by scripts/build-call-helper.sh).
 cp Resources/holo-call-audio.jar "$APP/Contents/Resources/holo-call-audio.jar"

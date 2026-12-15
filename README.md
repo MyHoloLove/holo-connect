@@ -143,6 +143,8 @@ Every push to `main` runs [`.github/workflows/release.yml`](.github/workflows/re
 
 Local builds are versioned `1.0` and count as development builds. They show a **DEV** badge in the Dock, and don't check for updates automatically, but **Check for Updates…** works. Next to a copy that's already open, a second copy leaves Bluetooth, the clipboard and alerts to the first, and takes over when it quits. To try the updater on a copy, without touching your installed app, run `open -n <copy>.app --args -demo YES -updateSelfTest prompt`, or `install` to update it without asking.
 
+The app icon is `Resources/AppIcon.icon`, which opens in Apple's Icon Composer. macOS 26 and later draw its layers as glass, including in the dark, clear and tinted styles. After changing it, run `scripts/make-icon.sh` (Xcode 26 or later) to rebuild the files the app ships with.
+
 ### Project layout
 
 ```
@@ -157,7 +159,7 @@ Sources/HoloConnect/
   UI/Mirror/           Mirror window, launcher and Dock
   UI/Continuity/       Messages, Calls, Notifications, call alert
 android/call-audio/    Phone-side call audio helper (Java, run with app_process)
-scripts/               build.sh, make-dmg.sh, build-call-helper.sh, make-icon.swift
+scripts/               build.sh, make-dmg.sh, build-call-helper.sh, make-icon.sh
 ```
 
 ## Troubleshooting
