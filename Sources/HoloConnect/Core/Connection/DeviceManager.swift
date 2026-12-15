@@ -270,7 +270,7 @@ final class DeviceManager {
     }
 
     private func checkBlocked(listed: Bool) {
-        guard !listed, USBDetector.isBlockedByMac() else {
+        guard !listed, USBDetector.silentCable() == .blocked else {
             blockedSince = nil
             if isUSBBlocked { isUSBBlocked = false; ConnectionLog.note("macOS is letting the cable through") }
             return

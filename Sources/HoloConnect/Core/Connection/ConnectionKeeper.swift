@@ -12,6 +12,7 @@ import Observation
 /// - Waking the Mac, joining a network or losing a connection makes it look again at once.
 /// - If macOS blocks adb, though not the app, from the network, adb is started again.
 /// - A dead Wi‑Fi connection is noticed and dropped, so it can be replaced.
+/// - A cable that charges but carries no data is restarted from the phone, over Wi‑Fi.
 /// - Plugging a phone in also gets its Wi‑Fi connection ready, so the cable can come out.
 /// - Android turns Wireless debugging off whenever the phone leaves Wi‑Fi. While connected, a tiny
 ///   watcher on the phone turns it back on when that happens.
@@ -60,6 +61,9 @@ final class ConnectionKeeper {
     /// When each plugged-in phone's Wi‑Fi may be got ready (again). Never, once it has worked.
     @ObservationIgnored private var prepareAfter: [String: Date] = [:]
     @ObservationIgnored private var watched: Set<String> = []
+    /// When a phone's silent cable may be restarted (again), and how often it has been.
+    @ObservationIgnored private var wakeAfter: [String: Date] = [:]
+    @ObservationIgnored private var wakes: [String: Int] = [:]
     @ObservationIgnored private var silences: [String: Int] = [:]
     @ObservationIgnored private var misses: [String: Int] = [:]
     /// Asking a phone's ports takes a while, so it's done at once and then less and less often.
@@ -226,6 +230,7 @@ final class ConnectionKeeper {
         if let device = devices.devices.first(where: { $0.id == phone.id }) {
             set(.connected, phone.id)
             if let wifi = device.connections.first(where: { $0.kind == .wifi }) { await check(phone, wifi.serial, adb) } else { tend(device, adb) }
+            if !device.isUSB { await wakeCable(device, adb) }
             return
         }
         if !asked, dismissed.contains(phone.id) || !phone.connectsAutomatically { set(.paused, phone.id); return }
@@ -337,6 +342,22 @@ final class ConnectionKeeper {
         await adb.disconnect(serial)
         await devices?.pollNow()
         lookNow()
+    }
+
+    /// The phone is here over Wi‑Fi, and a cable is in that carries no data.
+    private func wakeCable(_ device: Device, _ adb: ADB) async {
+        guard USBDetector.silentCable() == .idle else { wakes[device.id] = nil; wakeAfter[device.id] = nil; return }
+        // A cable that was just plugged in needs a moment to come up by itself.
+        guard let after = wakeAfter[device.id] else { wakeAfter[device.id] = Date().addingTimeInterval(5); return }
+        guard after < Date(), wakes[device.id, default: 0] < 3 else { return }
+        wakeAfter[device.id] = Date().addingTimeInterval(30)
+        wakes[device.id, default: 0] += 1
+        guard await adb.wakeCable(device.serial) else { return }
+        ConnectionLog.note("\(device.name): the cable carried no data, restarted USB on the phone")
+        for _ in 0..<6 {
+            try? await Task.sleep(for: .seconds(1))
+            await devices?.pollNow()
+        }
     }
 
     private static func split(_ serial: String) -> (String, UInt16)? {

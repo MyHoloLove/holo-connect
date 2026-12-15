@@ -48,22 +48,31 @@ enum USBDetector {
         return phones
     }
 
-    /// macOS has something on USB‑C that it's charging but not letting talk, because nobody has
-    /// clicked Allow ("Allow accessories to connect" in Privacy & Security).
-    static func isBlockedByMac() -> Bool {
+    /// What USB‑C is doing with something that's plugged in but not talking.
+    enum Silence { 
+        /// macOS is holding its data back, because nobody has clicked Allow ("Allow accessories to
+        /// connect" in Privacy & Security).
+        case blocked
+        /// It may talk, but the data link never came up, e.g. because it was allowed after it was
+        /// plugged in. Plugging it in again starts the link.
+        case idle
+    }
+
+    static func silentCable() -> Silence? {
         var iterator: io_iterator_t = 0
         guard let matching = IOServiceMatching("IOPortTransportStateUSB2"),
-              IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == KERN_SUCCESS else { return false }
+              IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == KERN_SUCCESS else { return nil }
         defer { IOObjectRelease(iterator) }
-        var blocked = false
+        var silence: Silence?
         var service = IOIteratorNext(iterator)
         while service != 0 {
-            if property(service, "AuthorizationStatusDescription") as? String == "Unauthorized",
-               property(service, "Active") as? Bool == false { blocked = true }
+            if property(service, "Active") as? Bool == false {
+                silence = property(service, "AuthorizationStatusDescription") as? String == "Unauthorized" ? .blocked : (silence ?? .idle)
+            }
             IOObjectRelease(service)
             service = IOIteratorNext(iterator)
         }
-        return blocked
+        return silence
     }
 
     /// adb's interface is "vendor specific" class 255, subclass 66, protocol 1.

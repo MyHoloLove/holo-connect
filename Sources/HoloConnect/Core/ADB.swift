@@ -297,6 +297,16 @@ struct ADB: Sendable {
         return (address, ports, out.firstMatch(#"MAC: ([0-9a-fA-F:]{11,17})"#)?.first)
     }
 
+    /// Restarts USB on the phone, like pulling the cable and plugging it back in. Only when the
+    /// phone agrees that it's plugged into a computer and that no data is flowing.
+    func wakeCable(_ serial: String) async -> Bool {
+        let script = """
+        s=$(dumpsys usb 2>/dev/null); case "$s" in *kernel_state=DISCONNECTED*) ;; *) exit 0;; esac; \
+        case "$s" in *data_role=device*) svc usb resetUsbGadget && echo reset;; esac
+        """
+        return (try? await shell(serial, script, timeout: 12))?.contains("reset") == true
+    }
+
     func enableTCPIP(_ serial: String, port: Int = 5555) async throws {
         let r = try await run(["-s", serial, "tcpip", String(port)], timeout: 20)
         if !r.ok { throw ShellError.failed(r.message) }
