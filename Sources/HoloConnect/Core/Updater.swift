@@ -50,7 +50,7 @@ final class Updater {
 
     let currentVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
 
-    /// Local builds are versioned "1.0"; GitHub releases "1.0.<build>". Development builds don't
+    /// Local builds are versioned "2.0"; GitHub releases "2.0.<n>". Development builds don't
     /// check on their own, so a build being worked on isn't replaced by a release.
     var isDevelopmentBuild: Bool { Self.isDevelopmentBuild }
     static var isDevelopmentBuild: Bool {

@@ -35,8 +35,10 @@ jobs:
       - name: Work out the version
         id: version
         run: |
+          # Info.plist holds the series ("2.0"); each release in it counts up from 2.0.0.
           BASE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"
-          VERSION="${BASE}.${GITHUB_RUN_NUMBER}"
+          LAST="$(git tag --list "v${BASE}.*" | sed "s/^v${BASE}\.//" | grep -E '^[0-9]+$' | sort -n | tail -1 || true)"
+          if [ -n "$LAST" ]; then VERSION="${BASE}.$((LAST + 1))"; else VERSION="${BASE}.0"; fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "Building holo.connect ${VERSION}"
 
@@ -54,9 +56,12 @@ jobs:
         run: |
           DMG="build/holo.connect-${VERSION}.dmg"
           shasum -a 256 "$DMG" | tee "${DMG}.sha256"
-          # What changed: commit titles since the previous release (shown in the app's update window).
+          # What changed (shown in the app's update window): docs/releases/<version>.md when there is
+          # one, otherwise the commit titles since the previous release.
           PREVIOUS="$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)"
-          if [ -n "$PREVIOUS" ]; then
+          if [ -f "docs/releases/${VERSION}.md" ]; then
+            CHANGES="$(cat "docs/releases/${VERSION}.md")"
+          elif [ -n "$PREVIOUS" ]; then
             CHANGES="$(git log --no-merges --format='- %s' "${PREVIOUS}..HEAD")"
           else
             CHANGES="$(git log --no-merges --format='- %s' -n 15)"
@@ -76,5 +81,6 @@ jobs:
           gh release create "v${VERSION}" "$DMG" "${DMG}.sha256" \
             --target "${GITHUB_SHA}" \
             --title "holo.connect ${VERSION}" \
+            --latest \
             --notes "$NOTES" \
             --generate-notes

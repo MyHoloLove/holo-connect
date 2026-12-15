@@ -4,7 +4,7 @@
 # Usage: scripts/build.sh [debug|release] [--open]
 #
 # Environment:
-#   VERSION       Marketing version to stamp into the app (e.g. 1.0.12). Without it, this is a
+#   VERSION       Marketing version to stamp into the app (e.g. 2.0.3). Without it, this is a
 #                 development build: "holo.connect Dev", with its own app ID, so it sits next to an
 #                 installed copy in the Dock instead of being taken for it.
 #   BUILD_NUMBER  Build number (CFBundleVersion). Defaults to Info.plist.
