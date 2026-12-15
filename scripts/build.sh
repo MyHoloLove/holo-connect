@@ -4,7 +4,9 @@
 # Usage: scripts/build.sh [debug|release] [--open]
 #
 # Environment:
-#   VERSION       Marketing version to stamp into the app (e.g. 1.0.12). Defaults to Info.plist.
+#   VERSION       Marketing version to stamp into the app (e.g. 1.0.12). Without it, this is a
+#                 development build: "holo.connect Dev", with its own app ID, so it sits next to an
+#                 installed copy in the Dock instead of being taken for it.
 #   BUILD_NUMBER  Build number (CFBundleVersion). Defaults to Info.plist.
 #   UNIVERSAL=1   Build for both Apple silicon and Intel.
 set -euo pipefail
@@ -39,6 +41,9 @@ cp Resources/holo-call-audio.jar "$APP/Contents/Resources/holo-call-audio.jar"
 PLIST="$APP/Contents/Info.plist"
 if [[ -n "${VERSION:-}" ]]; then
   /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$PLIST"
+else
+  /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.holo.connect.dev" \
+    -c "Set :CFBundleName holo.connect Dev" -c "Set :CFBundleDisplayName holo.connect Dev" "$PLIST"
 fi
 if [[ -n "${BUILD_NUMBER:-}" ]]; then
   /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$PLIST"

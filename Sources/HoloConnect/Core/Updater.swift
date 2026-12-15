@@ -315,7 +315,7 @@ final class Updater {
               let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")) else {
             throw UpdateError("The update’s disk image doesn’t contain holo.connect.")
         }
-        guard info["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier else {
+        guard info["CFBundleIdentifier"] as? String == "com.holo.connect" else {
             throw UpdateError("The update’s disk image holds a different app, so it wasn’t installed.")
         }
         guard info["CFBundleShortVersionString"] as? String == version else {

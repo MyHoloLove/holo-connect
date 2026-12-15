@@ -98,9 +98,9 @@ final class ContinuityCenter: NSObject {
     }
 
     private static func anotherCopyIsRunning() -> Bool {
-        guard let id = Bundle.main.bundleIdentifier else { return false }
         let current = NSRunningApplication.current
-        return NSRunningApplication.runningApplications(withBundleIdentifier: id).contains { other in
+        let copies = ["com.holo.connect", "com.holo.connect.dev"].flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0) }
+        return copies.contains { other in
             other.processIdentifier != current.processIdentifier && !other.isTerminated
                 && (other.launchDate ?? .distantPast) <= (current.launchDate ?? .distantFuture)
         }
