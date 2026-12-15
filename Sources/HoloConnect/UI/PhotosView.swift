@@ -11,43 +11,28 @@ struct PhotosView: View {
     private var library: PhotoLibrary { model.photos }
 
     var body: some View {
-        VStack(spacing: 0) {
-            PageHeader(symbol: "photo.on.rectangle.angled", tint: .pink, title: "Photos", subtitle: subtitle) {
-                HStack(spacing: 6) {
-                    Image(systemName: "minus.magnifyingglass").foregroundStyle(.secondary)
-                    Slider(value: $tileSize, in: 90...280)
-                        .frame(width: 110)
-                        .controlSize(.small)
-                    Image(systemName: "plus.magnifyingglass").foregroundStyle(.secondary)
+        VStack(spacing: 10) {
+            PageHeader(title: "Photos", subtitle: subtitle) {
+                HStack(spacing: 8) {
+                    Image(systemName: "square.grid.3x3").font(.system(size: 12, weight: .medium)).foregroundStyle(Style.secondary)
+                    Slider(value: $tileSize, in: 90...280).frame(width: 104).controlSize(.mini)
+                    Image(systemName: "square").font(.system(size: 12, weight: .medium)).foregroundStyle(Style.secondary)
                 }
-                .help("Zoom")
-                .padding(.trailing, 4)
-                if selection.isEmpty {
-                    Button { save() } label: {
-                        Label("Save to Mac", systemImage: "square.and.arrow.down")
-                    }
-                    .glassStyle()
-                    .disabled(true)
-                } else {
-                    Button { save() } label: {
-                        Label("Save \(selection.count) to Mac", systemImage: "square.and.arrow.down")
-                    }
-                    .prominentStyle()
-                    .help("Save the selected photos to \(Preferences.downloadFolder.lastPathComponent)")
+                .padding(.horizontal, 15)
+                .frame(height: 40)
+                .background(Style.pill, in: Capsule())
+                .help("Size")
+                CircleButton(symbol: "arrow.clockwise", help: "Refresh") { reload() }
+                Button { save() } label: {
+                    Label(selection.isEmpty ? "Save to Mac" : "Save \(selection.count) to Mac", systemImage: "arrow.down")
                 }
-                Button { reload() } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .glassStyle()
-                .help("Refresh")
+                .prominentStyle()
+                .disabled(selection.isEmpty)
+                .help("Save the selected photos to \(Preferences.downloadFolder.lastPathComponent)")
             }
-            .padding(.horizontal, 22)
-            .padding(.top, 6)
-            .padding(.bottom, 12)
         Group {
             if library.isLoading && library.photos.isEmpty {
-                ProgressView("Loading Photos…")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                SkeletonGrid(minimum: tileSize, fill: Style.pill)
             } else if let error = library.error, library.photos.isEmpty {
                 ContentUnavailableView {
                     Label("Couldn’t Load Photos", systemImage: "exclamationmark.triangle")
@@ -65,9 +50,9 @@ struct PhotosView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .screenMargins()
+        .padding(.bottom, -24)
         .navigationTitle("Photos")
-        .navigationSubtitle(subtitle)
-        .hidesToolbarTitle()
         .task(id: device.id) {
             if let adb = model.adb { library.load(device, adb: adb) }
         }
@@ -82,8 +67,8 @@ struct PhotosView: View {
 
     private var grid: some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: tileSize, maximum: tileSize * 1.5), spacing: 3)],
-                      spacing: 3, pinnedViews: [.sectionHeaders]) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: tileSize, maximum: tileSize * 1.5), spacing: 8)],
+                      spacing: 8, pinnedViews: [.sectionHeaders]) {
                 ForEach(library.sections) { section in
                     Section {
                         ForEach(section.photos) { photo in
@@ -94,18 +79,22 @@ struct PhotosView: View {
                                 .contextMenu { menu(for: photo) }
                         }
                     } header: {
-                        HStack {
-                            Text(section.title).font(.title3.weight(.bold))
-                            Spacer()
-                            Text("\(section.photos.count)").foregroundStyle(.secondary)
+                        HStack(spacing: 8) {
+                            Text(section.title).font(.system(size: 13, weight: .medium))
+                            Text("\(section.photos.count)").font(.system(size: 12)).monospacedDigit().opacity(0.55)
                         }
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 10)
-                        .background(.bar)
+                        .padding(.horizontal, 15)
+                        .frame(height: 34)
+                        .glassBackground(in: Capsule())
+                        .padding(.vertical, 8)
+                        .padding(.leading, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
+            .padding(.bottom, 24)
         }
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20, style: .continuous))
         .background {
             Color.clear
                 .contentShape(Rectangle())
@@ -151,6 +140,7 @@ struct PhotoTile: View {
     let isSelected: Bool
 
     @State private var image: NSImage?
+    @State private var hovering = false
 
     var body: some View {
         Color.primary.opacity(0.06)
@@ -169,25 +159,30 @@ struct PhotoTile: View {
                         .transition(.opacity)
                 }
             }
-            .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay {
+                let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
                 if isSelected {
-                    Rectangle()
-                        .strokeBorder(Color.accentColor, lineWidth: 3)
-                        .background(Color.accentColor.opacity(0.12))
+                    shape.fill(Color.white.opacity(0.25)).overlay { shape.strokeBorder(Style.lime, lineWidth: 4) }
+                } else {
+                    shape.strokeBorder(Style.black.opacity(hovering ? 0.35 : 0), lineWidth: 1.5)
                 }
             }
             .overlay(alignment: .bottomTrailing) {
                 if isSelected {
                     Image(systemName: "checkmark.circle.fill")
                         .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, Color.accentColor)
+                        .foregroundStyle(Style.onLime, Style.lime)
                         .font(.title2)
                         .padding(6)
                         .shadow(radius: 2)
                 }
             }
+            .scaleEffect(isSelected ? 0.95 : (hovering ? 1.02 : 1))
             .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+            .animation(.spring(response: 0.28, dampingFraction: 0.72), value: hovering)
+            .animation(.spring(response: 0.28, dampingFraction: 0.72), value: isSelected)
             .task(id: photo.id) {
                 if let cached = model.thumbnails.cached(deviceID: device.id, path: photo.path, size: photo.size) {
                     image = cached

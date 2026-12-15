@@ -51,12 +51,15 @@ final class AppModel {
     @ObservationIgnored let appIcons = AppIconLoader()
     let continuity = ContinuityCenter()
     let updater = Updater()
+    let insights = InsightsCenter()
 
     var sidebar: SidebarItem? = .overview
     var toast: Toast?
     var previewURL: URL?
-    /// The phone's screen from the last live preview (Overview), shown in the sidebar.
-    var phoneScreen: NSImage?
+    /// The phone's screen from the last live preview (Overview).
+    private(set) var phoneScreen: NSImage?
+    /// The phone's screen is off.
+    private(set) var phoneIsAsleep = false
 
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
@@ -74,6 +77,8 @@ final class AppModel {
         }
         devices.onDisconnect = { [weak self] device in
             self?.showToast("bolt.horizontal.circle", "\(device.name) disconnected")
+            self?.phoneScreen = nil
+            self?.phoneIsAsleep = false
         }
         mirror.onScreenshot = { [weak self] in self?.takeScreenshot() }
         continuity.appName = { [weak self] package in
@@ -211,6 +216,35 @@ final class AppModel {
     }
 
     // MARK: Phone actions
+
+    /// Refreshes the live picture of the phone's screen.
+    func refreshPhoneScreen() async {
+        if Demo.isOn { phoneScreen = Demo.screen; return }
+        guard let device, let adb, let data = try? await adb.screenshot(device.serial) else { return }
+        let result = await Task.detached(priority: .utility) { () -> (image: CGImage, isBlack: Bool)? in
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else { return nil }
+            return (image, Self.isBlack(image))
+        }.value
+        guard let result, self.device?.id == device.id else { return }
+        withAnimation(.easeInOut(duration: 0.4)) {
+            phoneScreen = NSImage(cgImage: result.image, size: NSSize(width: result.image.width, height: result.image.height))
+            if phoneIsAsleep != result.isBlack { phoneIsAsleep = result.isBlack }
+        }
+    }
+
+    /// A picture with nothing lit in it is a screen that's off.
+    private nonisolated static func isBlack(_ image: CGImage) -> Bool {
+        let width = 36, height = 80
+        var pixels = [UInt8](repeating: 0, count: width * height)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                                          space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        return drawn && (pixels.max() ?? 255) < 10
+    }
 
     func takeScreenshot() {
         guard let device, let adb else { return }

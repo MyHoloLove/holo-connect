@@ -22,9 +22,16 @@ private struct GeneralSettings: View {
     @AppStorage("downloadFolder") private var downloadFolder = ""
     @AppStorage("screenshotFolder") private var screenshotFolder = ""
     @AppStorage("showMenuBarExtra") private var showMenuBarExtra = true
+    @AppStorage(AppAppearance.key) private var appearance = AppAppearance.light.rawValue
 
     var body: some View {
         Form {
+            Section {
+                Picker("Appearance", selection: $appearance) {
+                    ForEach(AppAppearance.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                .onChange(of: appearance) { AppAppearance.current.apply() }
+            }
             Section {
                 LabeledContent("Save files to") {
                     FolderPicker(path: $downloadFolder, fallback: Preferences.downloadFolder)
@@ -39,7 +46,7 @@ private struct GeneralSettings: View {
             UpdateSettings(updater: model.updater)
         }
         .formStyle(.grouped)
-        .frame(height: 390)
+        .frame(height: 450)
     }
 }
 

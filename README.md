@@ -41,18 +41,19 @@ answer calls, send messages and share your clipboard. A native macOS app that fe
 
 ### And
 - Wireless connection by **QR code**, pairing code, or one click to switch a USB connection to Wi‑Fi.
-- An **Overview dashboard**: a live preview of your phone, connection, battery and storage at a glance, a drop zone to send files, quick actions, media controls and recent activity (notifications, messages, calls, transfers).
-- A **sidebar** with your phone's card (screen, connection, battery and a menu of actions) and collapsible **Quick Controls**, plus a Control Center–style **menu bar** panel.
-- Screenshots, media and volume controls, and "open this link on my phone".
+- An **Overview of your phone's day**, drawn from Android's own records: the phone's live screen, a **24-hour battery timeline** that shows when it was in use, charging or idle (point at it to read any moment), **screen time** by hour with pickups and top apps, messages per day, storage by type, what's playing, and the latest from your phone. Drop files anywhere on it to send them.
+- A Control Center–style **menu bar** panel.
+- Screenshots, media controls, and "open this link on my phone".
 - **Updates itself** from GitHub Releases: it asks before installing, then downloads, verifies and relaunches.
-- **A native Mac design** in light and dark mode: every screen opens with a header card (status and main actions), settings read as rows with tinted icons, and controls use **Liquid Glass** on macOS 26 and later (glass dial pad, call buttons, media and quick controls, quick actions, notification platters and message composer).
+- **Light and dark designs**: a bento of cards on a quiet canvas, large numbers, and one bright accent. Switch between them from the bottom of the navigation, or match your Mac in **Settings › General › Appearance**.
 
 <p align="center">
   <img src="docs/screenshots/mirroring.png" alt="Mirroring" width="49%">
   <img src="docs/screenshots/apps.png" alt="Apps" width="49%">
 </p>
 <p align="center">
-  <img src="docs/screenshots/files.png" alt="Files" width="70%">
+  <img src="docs/screenshots/files.png" alt="Files" width="49%">
+  <img src="docs/screenshots/overview-dark.png" alt="Overview in dark mode" width="49%">
 </p>
 
 ## Install
@@ -116,6 +117,7 @@ Everything stays between your Mac and your phone, with no cloud, account or comp
 - **Call audio** travels over the adb connection, not Bluetooth: current macOS refuses the Bluetooth voice link (SCO) for apps. A small helper ([`android/call-audio`](android/call-audio)) runs on the phone as the shell user, which on Android 13+ holds `CALL_AUDIO_INTERCEPTION`. It records the other party through call redirection and plays the Mac's microphone into the call, as 16 kHz PCM. On the Mac, `AVAudioEngine` with voice processing cancels echo.
 - **Call status** (incoming, calling, ringing at the other end, answered) comes from the phone's telephony registry, including its precise call state. The Bluetooth hands-free link reports the same moments as they happen, so the call alert updates right away.
 - **Bluetooth hands-free** (`IOBluetoothHandsFreeDevice`) is used for call control: dialing, answering and call status. holo.connect works around two macOS issues here: pairing confirmations go through CoreBluetooth's pairing agent, and the phone's hands-free RFCOMM channel, which IOBluetooth misreads, is corrected.
+- **The Overview's charts** read the phone's battery history (`batterystats`), screen and app use (`usagestats`), storage (`diskstats`) and media session through `adb`. The phone filters its own records, so only a few kilobytes are sent, and they stay on your Mac.
 - **App icons** are read from each app's APK on the phone: adaptive icons, vector drawables and bitmaps are rendered on the Mac and cached.
 - **Updates** come from the GitHub Releases API. A release is installed only after its DMG matches the release's SHA-256 checksum and holds holo.connect at the offered version. A small script swaps the app once it has quit, then reopens it.
 
@@ -139,7 +141,7 @@ The phone-side call audio helper ships prebuilt as `Resources/holo-call-audio.ja
 
 Every push to `main` runs [`.github/workflows/release.yml`](.github/workflows/release.yml) on GitHub's macOS runners. It builds a universal app, packages the DMG and publishes a new release `v<version>.<run number>` with the DMG, its SHA-256 checksum, and the commit titles since the previous release as **What's new**. Installed copies pick it up through the in-app updater. Bump `CFBundleShortVersionString` in `Resources/Info.plist` to change the version series.
 
-Local builds are versioned `1.0` and count as development builds. They don't check for updates automatically, but **Check for Updates…** works. To try the updater on a copy, without touching your installed app, run `open -n <copy>.app --args -demo YES -updateSelfTest prompt`, or `install` to update it without asking.
+Local builds are versioned `1.0` and count as development builds. They show a **DEV** badge in the Dock, and don't check for updates automatically, but **Check for Updates…** works. Next to a copy that's already open, a second copy leaves Bluetooth, the clipboard and alerts to the first, and takes over when it quits. To try the updater on a copy, without touching your installed app, run `open -n <copy>.app --args -demo YES -updateSelfTest prompt`, or `install` to update it without asking.
 
 ### Project layout
 
@@ -151,6 +153,7 @@ Sources/HoloConnect/
   Core/Mirror/         scrcpy protocol client, H.264 + audio decoding, touch translation
   Core/Continuity/     Clipboard bridge, messages, calls, call audio, notifications, Bluetooth hands-free
   UI/                  SwiftUI screens (Overview, Files, Photos, Apps, Mirroring, Wireless…), update window
+  UI/Design/           Colors, type, cards and buttons, charts, navigation, the live phone
   UI/Mirror/           Mirror window, launcher and Dock
   UI/Continuity/       Messages, Calls, Notifications, call alert
 android/call-audio/    Phone-side call audio helper (Java, run with app_process)

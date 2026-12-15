@@ -7,6 +7,25 @@ struct AppIcon {
     /// Adaptive icons are square, edge-to-edge artwork the UI masks to a squircle.
     let fullBleed: Bool
     let label: String?
+
+    init(image: NSImage?, fullBleed: Bool, label: String?) {
+        self.image = image
+        // Some older icons are plain squares: give those the same rounded shape.
+        self.fullBleed = fullBleed || image.map(Self.hasSolidCorners) == true
+        self.label = label
+    }
+
+    private static func hasSolidCorners(_ image: NSImage) -> Bool {
+        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return false }
+        let side = 32
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        pixels.withUnsafeMutableBytes { buffer in
+            CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(cgImage, in: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+        return [(0, 0), (side - 1, 0), (0, side - 1), (side - 1, side - 1)].allSatisfy { pixels[($0.1 * side + $0.0) * 4 + 3] > 240 }
+    }
 }
 
 /// Loads each app's real icon (and name) out of its APK on the phone.

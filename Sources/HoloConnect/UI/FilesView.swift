@@ -35,18 +35,24 @@ struct FilesView: View {
     }
 
     var body: some View {
-        content
+        VStack(spacing: 14) {
+            header
+            places
+            VStack(spacing: 0) {
+                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                pathBar
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Style.radius, style: .continuous))
+            .card()
+        }
+            .screenMargins()
             .navigationTitle(browser.title)
-            .navigationSubtitle(device.name)
-            .toolbar { toolbar }
-            .searchable(text: $search, placement: .toolbar, prompt: "Search")
-            .safeAreaInset(edge: .bottom, spacing: 0) { pathBar }
             .dropDestination(for: URL.self) { urls, _ in
                 model.upload(urls, to: browser.path)
                 return true
             } isTargeted: { isDropTargeted = $0 }
-            .overlay { if isDropTargeted { dropOverlay } }
-            .animation(.easeOut(duration: 0.15), value: isDropTargeted)
+            .overlay { if isDropTargeted { DropCurtain(symbol: "arrow.down.doc.fill", title: "Copy to \(browser.title)") } }
+            .animation(.move, value: isDropTargeted)
             .task(id: device.serial) {
                 if let adb = model.adb { browser.attach(device, adb: adb) }
             }
@@ -137,6 +143,8 @@ struct FilesView: View {
                     .draggable(RemoteFileDrag(file, serial: device.serial))
             }
         }
+        .scrollContentBackground(.hidden)
+        .alternatingRowBackgrounds(.disabled)
         .contextMenu(forSelectionType: RemoteFile.ID.self) { ids in
             menu(for: items.filter { ids.contains($0.id) })
         } primaryAction: { ids in
@@ -173,26 +181,6 @@ struct FilesView: View {
         }
     }
 
-    private var dropOverlay: some View {
-        RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 3, dash: [10, 6]))
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.accentColor.opacity(0.07)))
-            .overlay {
-                VStack(spacing: 10) {
-                    Image(systemName: "arrow.down.doc.fill")
-                        .font(.system(size: 40))
-                        .foregroundStyle(.tint)
-                    Text("Copy to “\(browser.title)”")
-                        .font(.title3.weight(.semibold))
-                }
-                .padding(24)
-                .glassBackground(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            }
-            .padding(12)
-            .allowsHitTesting(false)
-            .transition(.opacity)
-    }
-
     // MARK: Path bar
 
     private var pathBar: some View {
@@ -221,14 +209,11 @@ struct FilesView: View {
             if browser.isLoading {
                 ProgressView().controlSize(.mini)
             }
-            Text(footerText)
-                .foregroundStyle(.secondary)
         }
-        .font(.caption)
-        .padding(.horizontal, 12)
-        .frame(height: 30)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
+        .font(.system(size: 12))
+        .padding(.horizontal, 22)
+        .frame(height: 40)
+        .overlay(alignment: .top) { Rectangle().fill(Style.hairline).frame(height: 1) }
     }
 
     private var footerText: String {
@@ -240,40 +225,12 @@ struct FilesView: View {
         return text
     }
 
-    // MARK: Toolbar
+    // MARK: Header
 
-    @ToolbarContentBuilder
-    private var toolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .navigation) {
-            Button { browser.goBack() } label: { Image(systemName: "chevron.left") }
-                .disabled(!browser.canGoBack)
-                .help("Back")
-                .keyboardShortcut("[", modifiers: .command)
-            Button { browser.goForward() } label: { Image(systemName: "chevron.right") }
-                .disabled(!browser.canGoForward)
-                .help("Forward")
-                .keyboardShortcut("]", modifiers: .command)
-        }
-        ToolbarItem(placement: .primaryAction) {
-            Picker("View", selection: $viewMode) {
-                Label("Icons", systemImage: "square.grid.2x2").tag("grid")
-                Label("List", systemImage: "list.bullet").tag("list")
-            }
-            .pickerStyle(.segmented)
-            .help("Change how items are shown")
-        }
-        ToolbarItemGroup(placement: .primaryAction) {
-            Button { chooseUpload() } label: {
-                Label("Copy to Phone", systemImage: "square.and.arrow.up")
-            }
-            .help("Copy files from your Mac to this folder")
-
-            Button { model.download(selectedFiles) } label: {
-                Label("Save to Mac", systemImage: "square.and.arrow.down")
-            }
-            .disabled(selection.isEmpty)
-            .help("Save the selected items to your Downloads folder")
-
+    private var header: some View {
+        PageHeader(title: currentPlace.map { $0.path == browser.path ? $0.title : browser.title } ?? browser.title, subtitle: footerText) {
+            SearchField(text: $search, prompt: "Search").frame(width: 190)
+            PillPicker(selection: $viewMode, options: [("grid", "Icons", "square.grid.2x2"), ("list", "List", "list.bullet")])
             Menu {
                 Button("New Folder") { newFolderName = "untitled folder"; isCreatingFolder = true }
                 Button("Save Selection To…") {
@@ -284,9 +241,57 @@ struct FilesView: View {
                 Toggle("Show Hidden Files", isOn: Binding(get: { browser.showHidden }, set: { browser.showHidden = $0 }))
                 Button("Refresh") { browser.reload() }
             } label: {
-                Label("More", systemImage: "ellipsis.circle")
+                Image(systemName: "ellipsis").font(.system(size: 14, weight: .medium)).frame(width: 40, height: 40)
+                    .background(Style.pill, in: Circle())
+                    .contentShape(Circle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("More")
+            if selection.isEmpty {
+                Button { chooseUpload() } label: { Label("Copy to Phone", systemImage: "arrow.up") }
+                    .prominentStyle()
+                    .help("Copy files from your Mac to this folder")
+            } else {
+                Button { model.download(selectedFiles) } label: { Label("Save \(selection.count) to Mac", systemImage: "arrow.down") }
+                    .prominentStyle()
+                    .help("Save the selected items to \(Preferences.downloadFolder.lastPathComponent)")
             }
         }
+    }
+
+    /// Back and forward, and the phone's usual folders.
+    private var places: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 6) {
+                CircleButton(symbol: "chevron.left", help: "Back") { browser.goBack() }
+                    .disabled(!browser.canGoBack)
+                    .keyboardShortcut("[", modifiers: .command)
+                CircleButton(symbol: "chevron.right", help: "Forward") { browser.goForward() }
+                    .disabled(!browser.canGoForward)
+                    .keyboardShortcut("]", modifiers: .command)
+            }
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    ForEach(StorageLocation.allCases) { location in
+                        PlaceChip(title: location.title, symbol: location.symbol, selected: location == currentPlace) {
+                            withAnimation(.move) { model.select(.location(location)) }
+                        }
+                    }
+                }
+            }
+            .scrollIndicators(.never)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        }
+    }
+
+    /// The most specific usual folder that contains the open one.
+    private var currentPlace: StorageLocation? {
+        StorageLocation.allCases
+            .filter { browser.path == $0.path || browser.path.hasPrefix($0.path + "/") }
+            .max { $0.path.count < $1.path.count }
     }
 
     // MARK: Actions
@@ -388,17 +393,17 @@ struct FileTile: View {
             .frame(width: 80, height: 80)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(isSelected ? Color.primary.opacity(0.1) : Color.clear)
+                    .fill(isSelected ? Style.soft : Color.clear)
             )
             Text(file.name)
-                .font(.callout)
+                .font(.system(size: 12))
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .truncationMode(.middle)
                 .padding(.horizontal, 5)
                 .padding(.vertical, 1)
-                .foregroundStyle(isSelected ? Color.white : Color.primary)
-                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(isSelected ? Color.accentColor : Color.clear))
+                .foregroundStyle(isSelected ? Style.onBlack : Style.black)
+                .background { if isSelected { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Style.black) } }
         }
         .frame(width: 112)
         .contentShape(Rectangle())

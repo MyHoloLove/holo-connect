@@ -15,10 +15,10 @@ struct SetupView: View {
                     .shadow(color: .black.opacity(0.15), radius: 12, y: 6)
                 VStack(spacing: 8) {
                     Text("Welcome to holo.connect")
-                        .font(.system(size: 34, weight: .bold))
+                        .heading(40)
                     Text("holo.connect uses two free, open-source tools to talk to your Android phone. Install them once and you’re all set.")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 15))
+                        .foregroundStyle(Style.secondary)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: 480)
                 }
@@ -29,7 +29,7 @@ struct SetupView: View {
                     ToolRow(name: "scrcpy", detail: "Screen mirroring and app windows", installed: toolchain.hasScrcpy, version: toolchain.scrcpyVersion)
                 }
                 .padding(.vertical, 6)
-                .modifier(CardBackground(radius: 16))
+                .card()
                 .frame(maxWidth: 480)
 
                 if toolchain.brewPath != nil {
@@ -47,7 +47,7 @@ struct SetupView: View {
                     .disabled(toolchain.isInstalling)
                 } else {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Install Homebrew, then run this in Terminal:").font(.callout).foregroundStyle(.secondary)
+                        Text("Install Homebrew, then run this in Terminal:").font(.callout).foregroundStyle(Style.secondary)
                         CommandBox(command: "brew install --cask android-platform-tools && brew install scrcpy")
                         Link("Get Homebrew at brew.sh", destination: URL(string: "https://brew.sh")!)
                             .font(.callout)
@@ -75,7 +75,7 @@ struct SetupView: View {
                 }
 
                 Button("Check Again") { model.refreshTools() }
-                    .buttonStyle(.link)
+                    .glassStyle()
             }
             .padding(48)
             .frame(maxWidth: .infinity)
@@ -94,7 +94,7 @@ struct ToolRow: View {
             IconBadge(symbol: installed ? "checkmark" : "arrow.down", color: installed ? .green : .gray, size: 30)
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(.headline)
-                Text(detail).font(.caption).foregroundStyle(.secondary)
+                Text(detail).font(.caption).foregroundStyle(Style.secondary)
             }
             Spacer()
             Text(installed ? (version.map { "Version \($0)" } ?? "Installed") : "Not installed")
@@ -144,11 +144,11 @@ struct ConnectPhoneView: View {
                 PulsingPhone()
                 VStack(spacing: 8) {
                     Text(plugged == nil ? "Connect Your Android Phone" : "Almost There")
-                        .font(.system(size: 32, weight: .bold))
+                        .heading(40)
                     Text(plugged.map { "Your \($0.name) is plugged in. Turn on USB debugging so holo.connect can talk to it." }
                          ?? "Plug it in with a USB cable, or pair it over Wi‑Fi.")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 15))
+                        .foregroundStyle(Style.secondary)
                         .multilineTextAlignment(.center)
                     if let plugged {
                         Pill(symbol: "cable.connector", text: "\(plugged.name) · USB debugging off", tint: .orange)
@@ -163,7 +163,8 @@ struct ConnectPhoneView: View {
                                 ? "Plug your phone into this Mac, then tap Allow when your phone asks."
                                 : "Tap Allow when your phone asks. If nothing appears, unplug the cable and plug it back in.")
                 }
-                .card(24)
+                .padding(26)
+                .card()
                 .frame(maxWidth: 540)
 
                 Button {
@@ -190,12 +191,12 @@ struct SetupStep: View {
         HStack(alignment: .top, spacing: 14) {
             Text("\(number)")
                 .font(.system(.callout, design: .rounded).weight(.bold))
-                .foregroundStyle(.white)
-                .frame(width: 26, height: 26)
-                .background(Circle().fill(Color.accentColor))
+                .foregroundStyle(Style.onBlack)
+                .frame(width: 28, height: 28)
+                .background(Style.black, in: Circle())
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.headline)
-                Text(detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(detail).foregroundStyle(Style.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -208,19 +209,17 @@ struct PulsingPhone: View {
         ZStack {
             ForEach(0..<3, id: \.self) { index in
                 Circle()
-                    .stroke(Color.accentColor.opacity(0.4), lineWidth: 1.5)
+                    .stroke(Style.black.opacity(0.18), lineWidth: 1.5)
                     .frame(width: 120, height: 120)
                     .scaleEffect(animate ? 2.1 : 0.9)
                     .opacity(animate ? 0 : 0.9)
                     .animation(.easeOut(duration: 2.7).repeatForever(autoreverses: false).delay(Double(index) * 0.9), value: animate)
             }
             Circle()
-                .fill(.background)
+                .fill(Style.lavender)
                 .frame(width: 124, height: 124)
-                .shadow(color: .black.opacity(0.12), radius: 14, y: 6)
             Image(systemName: "smartphone")
-                .font(.system(size: 58, weight: .light))
-                .foregroundStyle(.tint)
+                .font(.system(size: 52, weight: .light))
         }
         .frame(width: 260, height: 260)
         .onAppear { animate = true }
@@ -245,7 +244,7 @@ struct AuthorizeView: View {
                     if isUnauthorized {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("Allow USB debugging?").font(.system(size: 13, weight: .semibold))
-                            Text("The computer’s RSA key fingerprint is: 3F:9A:…").font(.system(size: 9)).foregroundStyle(.secondary)
+                            Text("The computer’s RSA key fingerprint is: 3F:9A:…").font(.system(size: 9)).foregroundStyle(Style.secondary)
                             HStack(spacing: 6) {
                                 Image(systemName: "checkmark.square.fill").foregroundStyle(.tint)
                                 Text("Always allow from this computer").font(.system(size: 9))
@@ -272,17 +271,17 @@ struct AuthorizeView: View {
 
             VStack(alignment: .leading, spacing: 14) {
                 Text(isUnauthorized ? "Check Your Phone" : "Reconnect Your Phone")
-                    .font(.system(size: 32, weight: .bold))
+                    .heading(40)
                 Text(isUnauthorized
                      ? "Tap **Allow** on the “Allow USB debugging?” prompt. Tick **Always allow from this computer** so you only need to do this once."
                      : "holo.connect can see a phone but can’t talk to it. Unplug the cable and plug it back in. If that doesn’t help, turn USB debugging off and on again.")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 15))
+                    .foregroundStyle(Style.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if isUnauthorized {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text("Waiting for permission…").foregroundStyle(.secondary)
+                        Text("Waiting for permission…").foregroundStyle(Style.secondary)
                     }
                     .padding(.top, 4)
                     Text("Don’t see the prompt? Unplug and reconnect the cable, and make sure your phone is unlocked.")

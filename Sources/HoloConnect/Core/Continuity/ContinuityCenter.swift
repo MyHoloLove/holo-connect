@@ -55,6 +55,10 @@ final class ContinuityCenter: NSObject {
     /// Opens an app (e.g. when a notification is clicked).
     @ObservationIgnored var openApp: (String) -> Void = { _ in }
 
+    /// Another copy of holo.connect was open first (an installed one next to a development build).
+    /// It keeps Bluetooth, the clipboard and alerts; this copy takes over when it quits.
+    private(set) var standingBy = ContinuityCenter.anotherCopyIsRunning()
+
     @ObservationIgnored private let clipboard = ClipboardBridge()
     @ObservationIgnored private let callPanel = CallPanelController()
     /// The current call was placed or answered here, so its sound belongs on the Mac.
@@ -65,6 +69,7 @@ final class ContinuityCenter: NSObject {
     @ObservationIgnored private var adb: ADB?
     @ObservationIgnored private var serial: String?
     @ObservationIgnored private var deviceID: String?
+    @ObservationIgnored private var phoneName = ""
     @ObservationIgnored private var server: (path: String, version: String)?
     @ObservationIgnored private var loops: [Task<Void, Never>] = []
     @ObservationIgnored private var knownNotifications: [String: String] = [:]
@@ -85,6 +90,27 @@ final class ContinuityCenter: NSObject {
         callPanel.answer = { [weak self] in self?.answerCall() }
         callPanel.decline = { [weak self] in self?.endCall() }
         if Self.canUseNotifications { UNUserNotificationCenter.current().delegate = self }
+        if standingBy {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.takeOverIfAlone() }
+            }
+        }
+    }
+
+    private static func anotherCopyIsRunning() -> Bool {
+        guard let id = Bundle.main.bundleIdentifier else { return false }
+        let current = NSRunningApplication.current
+        return NSRunningApplication.runningApplications(withBundleIdentifier: id).contains { other in
+            other.processIdentifier != current.processIdentifier && !other.isTerminated
+                && (other.launchDate ?? .distantPast) <= (current.launchDate ?? .distantFuture)
+        }
+    }
+
+    private func takeOverIfAlone() {
+        guard standingBy, !Self.anotherCopyIsRunning() else { return }
+        standingBy = false
+        updateClipboard()
+        if deviceID != nil { handsFree.start(address: phoneBluetoothAddress, name: phoneName) }
     }
 
     // MARK: Lifecycle
@@ -92,13 +118,15 @@ final class ContinuityCenter: NSObject {
     /// Starts (or retargets) continuity for a phone. Pass nil when no phone is connected.
     func attach(device: Device?, adb: ADB?, serverPath: String?, version: String?) {
         // Demo mode has no real phone: no clipboard, Bluetooth, calls or messages.
-        guard let device, let adb, !Demo.isOn else { detach(); return }
+        if Demo.isOn { conversations = Demo.conversations; callLog = Demo.calls; notifications = Demo.notifications; return }
+        guard let device, let adb else { detach(); return }
         if deviceID == device.id, serial == device.serial { return }
         let sameDevice = deviceID == device.id
         detach(keepData: sameDevice)
         self.adb = adb
         self.serial = device.serial
         self.deviceID = device.id
+        self.phoneName = device.name
         if let serverPath, let version { server = (serverPath, version) }
         updateClipboard()
         if macNotificationsEnabled { requestNotificationPermission() }
@@ -107,8 +135,9 @@ final class ContinuityCenter: NSObject {
             let address = (try? await adb.shell(serial, "settings get secure bluetooth_address", timeout: 8))?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             let valid = address?.count == 17 ? address : nil
-            self?.phoneBluetoothAddress = valid
-            self?.handsFree.start(address: valid, name: name)
+            guard let self else { return }
+            self.phoneBluetoothAddress = valid
+            if !self.standingBy { self.handsFree.start(address: valid, name: name) }
         }
 
         // The hands-free link reports dialing, ringing and answering as they happen.
@@ -159,7 +188,7 @@ final class ContinuityCenter: NSObject {
     // MARK: Clipboard
 
     private func updateClipboard() {
-        guard clipboardEnabled, let adb, let serial, let server else {
+        guard clipboardEnabled, !standingBy, let adb, let serial, let server else {
             clipboard.stop()
             return
         }
@@ -273,13 +302,13 @@ final class ContinuityCenter: NSObject {
 
         switch state {
         case .ringing(let number):
-            guard callAlertsEnabled else { return }
+            guard showsCallPanel else { return }
             callPanel.showIncoming(name: callerName(number), detail: number.isEmpty ? "Incoming call" : number)
         case .dialing, .alerting:
             callStartedAt = nil
             // Audio on the Mac from the start, so the ringback tone plays here too.
             if callAudioWanted { startCallAudio() }
-            if callAlertsEnabled {
+            if showsCallPanel {
                 callPanel.showOutgoing(name: outgoingName(state.number), status: { if case .alerting = state { return .ringing } else { return .calling } }(),
                                        audio: callAudio,
                                        end: { [weak self] in self?.endCall() },
@@ -289,7 +318,7 @@ final class ContinuityCenter: NSObject {
             // The call time counts from when it was answered.
             if !previous.isActive { callStartedAt = Date() }
             if callAudioWanted { startCallAudio() }
-            if callAlertsEnabled {
+            if showsCallPanel {
                 let name = previous.isOutgoing || (number.isEmpty && dialedNumber != nil) ? outgoingName(number) : callerName(number)
                 callPanel.showActive(name: name, since: callStartedAt ?? Date(), audio: callAudio,
                                      end: { [weak self] in self?.endCall() },
@@ -307,6 +336,9 @@ final class ContinuityCenter: NSObject {
             }
         }
     }
+
+    /// The floating call panel: one copy of the app shows it (this one, for a call placed here).
+    private var showsCallPanel: Bool { callAlertsEnabled && (!standingBy || callAudioWanted) }
 
     private func callerName(_ number: String) -> String {
         if let name = contactBook.name(for: number) { return name }
@@ -349,7 +381,7 @@ final class ContinuityCenter: NSObject {
         guard !Demo.isOn else { return }
         await bluetoothSetup.refresh(address: phoneBluetoothAddress, adb: adb, serial: serial)
         // Nudge the hands-free link as soon as everything it needs is in place.
-        if bluetoothSetup.paired, bluetoothSetup.macBluetoothOn, handsFree.enabled,
+        if !standingBy, bluetoothSetup.paired, bluetoothSetup.macBluetoothOn, handsFree.enabled,
            handsFree.status != .connected, handsFree.status != .connecting {
             handsFree.reconnect()
         }
@@ -392,7 +424,7 @@ final class ContinuityCenter: NSObject {
 
         // The first pass just learns what's already there; after that, announce new ones.
         guard primed else { primed = true; return }
-        guard macNotificationsEnabled else { return }
+        guard macNotificationsEnabled, !standingBy else { return }
         for item in fresh where item.category != "call" {
             postMacNotification(item)
         }

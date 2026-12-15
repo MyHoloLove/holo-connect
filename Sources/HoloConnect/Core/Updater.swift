@@ -52,7 +52,10 @@ final class Updater {
 
     /// Local builds are versioned "1.0"; GitHub releases "1.0.<build>". Development builds don't
     /// check on their own, so a build being worked on isn't replaced by a release.
-    var isDevelopmentBuild: Bool { currentVersion.split(separator: ".").count < 3 }
+    var isDevelopmentBuild: Bool { Self.isDevelopmentBuild }
+    static var isDevelopmentBuild: Bool {
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0").split(separator: ".").count < 3
+    }
 
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var work: Task<Void, Never>?

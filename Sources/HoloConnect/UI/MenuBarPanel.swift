@@ -12,7 +12,7 @@ struct MenuBarPanel: View {
                 HStack(spacing: 12) {
                     PhoneGlyph(connected: true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(device.name).font(.headline).lineLimit(1)
+                        Text(device.name).heading(17).lineLimit(1)
                         HStack(spacing: 4) {
                             Image(systemName: device.connectionSymbol)
                             Text(device.connectionLabel)
@@ -126,12 +126,12 @@ struct PanelButton: View {
             Button(action: action) {
                 Image(systemName: symbol)
                     .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(isOn ? Color.white : Color.primary)
-                    .frame(width: 42, height: 42)
+                    .foregroundStyle(isOn ? Style.onLime : Color.primary)
+                    .frame(width: 44, height: 44)
+                    .background(isOn ? AnyShapeStyle(Style.lime) : AnyShapeStyle(Color.primary.opacity(0.08)), in: Circle())
                     .contentShape(Circle())
             }
-            .buttonStyle(.plain)
-            .glassBackground(in: Circle(), tint: isOn ? .accentColor : nil, interactive: true)
+            .buttonStyle(PressStyle())
             Text(title)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -148,7 +148,7 @@ struct PhoneGlyph: View {
     var body: some View {
         Image(systemName: connected ? "smartphone" : "iphone.slash")
             .font(.system(size: size * 0.47, weight: .medium))
-            .foregroundStyle(connected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            .foregroundStyle(connected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
             .frame(width: size, height: size)
             .background(.quinary, in: Circle())
     }

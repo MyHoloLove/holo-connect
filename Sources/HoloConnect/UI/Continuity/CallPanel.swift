@@ -115,7 +115,7 @@ struct CallPanelView: View {
         HStack(spacing: 14) {
             ContactAvatar(name: model.name, size: 52)
             VStack(alignment: .leading, spacing: 3) {
-                Text(model.name).font(.headline).lineLimit(1)
+                Text(model.name).heading(17, .medium).lineLimit(1)
                 switch model.mode {
                 case .incoming:
                     Text(model.detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
@@ -218,30 +218,31 @@ struct CallCircleButton: View {
     }
 }
 
-/// A round avatar with the person's initials, like Contacts.
+/// A round avatar with the person's initials, like Contacts. Numbers and business senders get a
+/// color of their own too.
 struct ContactAvatar: View {
     let name: String
     var size: CGFloat = 40
 
     var body: some View {
-        let colors = Palette.colors(for: name)
         Circle()
-            .fill(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
+            .fill(Palette.soft(for: name))
             .frame(width: size, height: size)
             .overlay {
                 if let initials = Self.initials(name) {
-                    Text(initials)
-                        .font(.system(size: size * 0.38, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white)
+                    Text(initials).font(.system(size: size * 0.36, weight: .medium))
                 } else {
-                    Image(systemName: "person.fill")
-                        .font(.system(size: size * 0.45))
-                        .foregroundStyle(.white.opacity(0.9))
+                    Image(systemName: "person").font(.system(size: size * 0.38, weight: .medium))
                 }
             }
+            .foregroundStyle(Style.black)
     }
 
     static func initials(_ name: String) -> String? {
+        var name = Substring(name)
+        // Business senders: "AD-AIRTEL-S" is Airtel.
+        let parts = name.split(separator: "-")
+        if parts.count >= 2, parts[0].count == 2, parts[0].allSatisfy(\.isUppercase) { name = parts[1] }
         let words = name.split(separator: " ").filter { $0.first?.isLetter == true }
         guard let first = words.first?.first else { return nil }
         let second = words.count > 1 ? words.last?.first.map(String.init) ?? "" : ""

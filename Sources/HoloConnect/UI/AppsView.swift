@@ -31,37 +31,21 @@ struct AppsView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            PageHeader(symbol: "square.grid.3x3.fill", tint: .purple, title: "Apps",
-                       subtitle: "\(apps.count) apps on \(device.name)") {
-                Picker("Show", selection: $showSystem) {
-                    Text("Downloaded").tag(false)
-                    Text("All").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .help("Show downloaded apps or all apps")
+        VStack(spacing: 14) {
+            PageHeader(title: "Apps",
+                       subtitle: library.apps.isEmpty ? "Loading from \(device.name)…" : "\(apps.count) on \(device.name)") {
+                PillPicker(selection: $showSystem, options: [(false, "Downloaded", nil), (true, "All", nil)])
                 SearchField(text: $search, prompt: "Search Apps")
                     .frame(width: 180)
                 Button { chooseAPK() } label: {
-                    Label("Install APK…", systemImage: "shippingbox")
-                        .labelStyle(.iconOnly)
+                    Label("Install APK", systemImage: "plus")
                 }
-                .glassStyle()
+                .prominentStyle()
                 .help("Install an APK file on your phone")
-                Button { reload() } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .glassStyle()
-                .help("Refresh")
             }
-            .padding(.horizontal, 22)
-            .padding(.top, 6)
-            .padding(.bottom, 12)
         Group {
             if library.isLoading && library.apps.isEmpty {
-                ProgressView("Loading Apps…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                SkeletonGrid(minimum: 112, spacing: 10, named: true).padding(18)
             } else if let error = library.error, library.apps.isEmpty {
                 ContentUnavailableView {
                     Label("Couldn’t Load Apps", systemImage: "exclamationmark.triangle")
@@ -79,11 +63,11 @@ struct AppsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .card()
         }
+        .screenMargins()
         .navigationTitle("Apps")
-        .navigationSubtitle("\(apps.count) apps")
-        .hidesToolbarTitle()
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .overlay(alignment: .bottom) {
             if let selected {
                 actionBar(for: selected)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -95,7 +79,8 @@ struct AppsView: View {
             model.install(apks)
             return !apks.isEmpty
         } isTargeted: { isDropTargeted = $0 }
-        .overlay { if isDropTargeted { dropOverlay } }
+        .overlay { if isDropTargeted { DropCurtain(symbol: "shippingbox.fill", title: "Install on \(device.name)") } }
+        .animation(.move, value: isDropTargeted)
         .task(id: device.id) {
             if let adb = model.adb { library.load(device, adb: adb) }
         }
@@ -112,7 +97,7 @@ struct AppsView: View {
 
     private var grid: some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 124), spacing: 12)], spacing: 22) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 112, maximum: 136), spacing: 10)], spacing: 10) {
                 ForEach(apps) { app in
                     AppTile(app: app, device: device, isSelected: selectedID == app.id)
                         .onTapGesture(count: 2) { openPreferred(app) }
@@ -120,9 +105,11 @@ struct AppsView: View {
                         .contextMenu { menu(for: app) }
                 }
             }
-            .padding(24)
-            .padding(.bottom, selected == nil ? 0 : 70)
+            .padding(18)
+            .padding(.bottom, selected == nil ? 0 : 80)
         }
+        .softEdges()
+        .contextMenu { Button("Refresh") { reload() } }
         .background {
             Color.clear
                 .contentShape(Rectangle())
@@ -132,39 +119,42 @@ struct AppsView: View {
 
     private func actionBar(for app: AndroidApp) -> some View {
         let icon = model.appIcons.cached(app.package)
-        return HStack(spacing: 12) {
-            AppIconView(app: app, size: 30, icon: icon)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(app.hasRealName ? app.name : (icon?.label ?? app.name)).font(.headline)
-                Text(app.package).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        return HStack(spacing: 10) {
+            AppIconView(app: app, size: 36, icon: icon)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(app.hasRealName ? app.name : (icon?.label ?? app.name)).font(.system(size: 13.5, weight: .medium)).lineLimit(1)
+                Text(app.package).font(.system(size: 11)).opacity(0.5).lineLimit(1)
             }
-            .frame(maxWidth: 220, alignment: .leading)
-            Divider().frame(height: 26)
-            Button {
-                model.mirror.start(.app(package: app.package, name: app.name), on: device)
-            } label: {
-                Label("Open in Window", systemImage: "macwindow")
-            }
-            .prominentStyle()
-            .disabled(!canOpenInWindow)
-            .help(canOpenInWindow ? "Run this app in its own window on your Mac" : "Needs Android 10+ and scrcpy 3 or later")
-            Button { model.launch(app) } label: {
-                Label("Open on Phone", systemImage: "smartphone")
-            }
-            .glassStyle()
+            .frame(maxWidth: 210, alignment: .leading)
+            .fixedSize()
+            .padding(.trailing, 14)
             Menu {
                 menu(for: app)
             } label: {
-                Image(systemName: "ellipsis")
+                Image(systemName: "ellipsis").font(.system(size: 14, weight: .medium)).frame(width: 40, height: 40)
+                    .background(.white.opacity(0.12), in: Circle())
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
+            .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .fixedSize()
+            Button { model.launch(app) } label: { Text("Open on Phone").padding(.horizontal, 2) }
+                .buttonStyle(CapsuleStyle(tone: .veil))
+            Button {
+                model.mirror.start(.app(package: app.package, name: app.name), on: device)
+            } label: { Label("Open in Window", systemImage: "macwindow") }
+            .buttonStyle(CapsuleStyle(tone: .lime))
+            .disabled(!canOpenInWindow)
+            .help(canOpenInWindow ? "Run this app in its own window on your Mac" : "Needs Android 10+ and scrcpy 3 or later")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .glassBackground(in: Capsule())
-        .padding(.bottom, 18)
+        .controlSize(.large)
+        .padding(.leading, 14)
+        .padding(.trailing, 10)
+        .frame(height: 60)
+        .foregroundStyle(.white)
+        .card(.night, radius: 30)
+        .shadow(color: .black.opacity(0.22), radius: 24, y: 12)
+        .padding(.bottom, 44)
     }
 
     @ViewBuilder
@@ -190,22 +180,6 @@ struct AppsView: View {
             Divider()
             Button("Uninstall…", role: .destructive) { pendingUninstall = app }
         }
-    }
-
-    private var dropOverlay: some View {
-        RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .strokeBorder(Color.green, style: StrokeStyle(lineWidth: 3, dash: [10, 6]))
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.green.opacity(0.07)))
-            .overlay {
-                VStack(spacing: 10) {
-                    Image(systemName: "shippingbox.fill").font(.system(size: 40)).foregroundStyle(.green)
-                    Text("Install on \(device.name)").font(.title3.weight(.semibold))
-                }
-                .padding(24)
-                .glassBackground(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            }
-            .padding(12)
-            .allowsHitTesting(false)
     }
 
     private func openPreferred(_ app: AndroidApp) {
@@ -243,28 +217,28 @@ struct AppTile: View {
     }
 
     var body: some View {
-        VStack(spacing: 9) {
-            AppIconView(app: app, size: 64, icon: icon)
+        VStack(spacing: 10) {
+            AppIconView(app: app, size: 68, icon: icon)
                 .transition(.opacity.combined(with: .scale(scale: 0.92)))
                 .id(icon?.image == nil ? "monogram" : "icon")
-                .scaleEffect(hovering ? 1.07 : 1)
-                .overlay {
-                    if isSelected {
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .strokeBorder(Color.accentColor, lineWidth: 3)
-                            .padding(-5)
-                    }
-                }
+                .scaleEffect(hovering ? 1.1 : 1)
+                .offset(y: hovering ? -3 : 0)
             Text(displayName)
-                .font(.callout)
+                .font(.system(size: 12))
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .foregroundStyle(isSelected ? Color.white : Color.primary)
-                .background(Capsule().fill(isSelected ? Color.accentColor : Color.clear))
         }
-        .frame(width: 108)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+            if isSelected {
+                shape.fill(Style.soft).overlay { shape.strokeBorder(Style.black, lineWidth: 1.5) }
+            } else if hovering {
+                shape.fill(Style.soft)
+            }
+        }
         .contentShape(Rectangle())
         .onHover { hovering in
             withAnimation(.spring(response: 0.3, dampingFraction: 0.65)) { self.hovering = hovering }

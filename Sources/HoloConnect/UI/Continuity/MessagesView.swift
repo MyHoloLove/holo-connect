@@ -19,45 +19,38 @@ struct MessagesView: View {
     }
 
     var body: some View {
-        VStack(spacing: 16) {
-            PageHeader(symbol: "message.fill", tint: .green, title: "Messages",
-                       subtitle: "Text messages on \(device.name)") {
-                Button { Task { await continuity.refreshMessages() } } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
-                .glassStyle()
-                .disabled(continuity.isLoadingMessages)
-                Button { selectedID = nil; composingNew = true } label: {
-                    Label("New Message", systemImage: "square.and.pencil")
+        VStack(spacing: 22) {
+            PageHeader(title: "Messages", subtitle: "Text messages on \(device.name)") {
+                CircleButton(symbol: "arrow.clockwise", help: "Refresh") { Task { await continuity.refreshMessages() } }
+                    .disabled(continuity.isLoadingMessages)
+                Button { withAnimation(.move) { selectedID = nil; composingNew = true } } label: {
+                    Label("New Message", systemImage: "plus")
                 }
                 .prominentStyle()
             }
-            HStack(spacing: 0) {
+            HStack(spacing: Style.gap) {
                 conversationList
-                    .frame(width: 300)
-                Divider()
+                    .frame(width: 330)
+                    .card()
                 Group {
-                if let conversation = continuity.conversations.first(where: { $0.id == selectedID }) {
-                    ThreadView(conversation: conversation)
-                        .id(conversation.id)
-                } else if composingNew {
-                    NewMessageView { composingNew = false }
-                } else {
-                    ContentUnavailableView("No Conversation Selected", systemImage: "message",
-                                           description: Text("Choose a conversation, or start a new message."))
+                    if let conversation = continuity.conversations.first(where: { $0.id == selectedID }) {
+                        ThreadView(conversation: conversation)
+                            .id(conversation.id)
+                    } else if composingNew {
+                        NewMessageView { composingNew = false }
+                    } else {
+                        EmptyNote(symbol: "bubble.left.and.bubble.right", title: "Pick a conversation",
+                                  text: "Or start a new message. It’s sent from your phone.")
+                    }
                 }
-            }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: Style.radius, style: .continuous))
+                .card()
+                .transition(.opacity)
             }
-            .background(.quinary, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        .padding(.horizontal, 22)
-        .padding(.top, 6)
-        .padding(.bottom, 22)
+        .screenMargins()
         .navigationTitle("Messages")
-        .navigationSubtitle(device.name)
-        .hidesToolbarTitle()
         .task(id: device.id) {
             if continuity.conversations.isEmpty { await continuity.refreshMessages() }
         }
@@ -65,65 +58,106 @@ struct MessagesView: View {
 
     private var conversationList: some View {
         VStack(spacing: 0) {
-            SearchField(text: $search, prompt: "Search")
-                .padding(10)
+            SearchField(text: $search, prompt: "Search", onCard: true)
+                .padding(14)
             if continuity.conversations.isEmpty {
-                if continuity.isLoadingMessages {
-                    ProgressView("Loading Messages…").frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if let error = continuity.messageError {
-                    ContentUnavailableView {
-                        Label("Couldn’t Load Messages", systemImage: "exclamationmark.bubble")
-                    } description: {
-                        Text(error)
-                    } actions: {
-                        Button("Try Again") { Task { await continuity.refreshMessages() } }
-                            .glassStyle()
+                Group {
+                    if continuity.isLoadingMessages {
+                        ProgressView("Loading Messages…")
+                    } else if let error = continuity.messageError {
+                        ContentUnavailableView {
+                            Label("Couldn’t Load Messages", systemImage: "exclamationmark.bubble")
+                        } description: {
+                            Text(error)
+                        } actions: {
+                            Button("Try Again") { Task { await continuity.refreshMessages() } }
+                                .glassStyle()
+                        }
+                    } else {
+                        EmptyNote(symbol: "message", title: "No messages", text: "Text messages on your phone appear here.")
                     }
-                } else {
-                    ContentUnavailableView("No Messages", systemImage: "message",
-                                           description: Text("Text messages on your phone appear here."))
-                        .frame(maxHeight: .infinity)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if conversations.isEmpty {
                 ContentUnavailableView.search(text: search)
+                    .frame(maxHeight: .infinity)
             } else {
-                List(conversations, selection: $selectedID) { conversation in
-                    ConversationRow(conversation: conversation)
-                        .tag(conversation.id)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 2) {
+                            ForEach(conversations) { conversation in
+                                ConversationRow(conversation: conversation, selected: conversation.id == selectedID) { select(conversation.id) }
+                                    .id(conversation.id)
+                            }
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 12)
+                    }
+                    .softEdges(top: 4, bottom: 20)
+                    .focusable()
+                    .focusEffectDisabled()
+                    .onMoveCommand { direction in
+                        guard direction == .up || direction == .down else { return }
+                        let ids = conversations.map(\.id)
+                        let current = selectedID.flatMap(ids.firstIndex) ?? (direction == .down ? -1 : ids.count)
+                        let next = min(ids.count - 1, max(0, current + (direction == .down ? 1 : -1)))
+                        select(ids[next])
+                        proxy.scrollTo(ids[next])
+                    }
                 }
-                .listStyle(.inset)
-                .scrollContentBackground(.hidden)
-                .onChange(of: selectedID) { if selectedID != nil { composingNew = false } }
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private func select(_ id: Int) {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+            selectedID = id
+            composingNew = false
+        }
     }
 }
 
 struct ConversationRow: View {
     let conversation: Conversation
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            ContactAvatar(name: conversation.name ?? "", size: 38)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack {
-                    Text(conversation.title).font(.headline).lineLimit(1)
-                    Spacer(minLength: 4)
-                    if let date = conversation.last?.date {
-                        Text(MessageDates.short(date)).font(.caption).foregroundStyle(.secondary)
+        Button(action: action) {
+            HStack(alignment: .top, spacing: 12) {
+                ContactAvatar(name: conversation.title, size: 42)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(conversation.title).font(.system(size: 13.5, weight: .medium)).lineLimit(1)
+                        Spacer(minLength: 4)
+                        if let date = conversation.last?.date {
+                            Text(MessageDates.short(date)).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize()
+                        }
+                    }
+                    HStack(alignment: .top, spacing: 6) {
+                        Text(conversation.last?.body ?? "")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(Style.secondary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                        if conversation.unreadCount > 0 { Tag(text: conversation.unreadCount > 99 ? "99+" : "\(conversation.unreadCount)", tone: .lime) }
                     }
                 }
-                Text(conversation.last?.body ?? "")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
             }
-            if conversation.unreadCount > 0 {
-                Circle().fill(Color.accentColor).frame(width: 9, height: 9).padding(.top, 6)
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(selected ? Style.soft : (hovering ? Style.soft.opacity(0.55) : .clear))
             }
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, 4)
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -138,23 +172,23 @@ struct ThreadView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                ContactAvatar(name: conversation.name ?? "", size: 34)
+                ContactAvatar(name: conversation.title, size: 40)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(conversation.title).font(.headline)
+                    Text(conversation.title).heading(18)
                     if conversation.name != nil {
                         Text(conversation.address).font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Spacer()
-                Button { model.continuity.call(conversation.address) } label: {
-                    Image(systemName: "phone.fill")
+                // Business senders ("AD-STORE") have no number to call.
+                if conversation.address.filter(\.isNumber).count >= 5, !conversation.address.contains(where: \.isLetter) {
+                    CircleButton(symbol: "phone", help: "Call \(conversation.title)", tone: .soft) { model.continuity.call(conversation.address) }
                 }
-                .glassStyle()
-                .help("Call \(conversation.title)")
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 10)
-            Divider()
+            .padding(.leading, 20)
+            .padding(.trailing, 14)
+            .frame(height: 68)
+            .overlay(alignment: .bottom) { Rectangle().fill(Style.hairline).frame(height: 1) }
 
             ScrollViewReader { proxy in
                 ScrollView {
@@ -189,24 +223,23 @@ struct ThreadView: View {
     }
 
     private var composer: some View {
-        GlassGroup(spacing: 8) {
-            HStack(alignment: .bottom, spacing: 8) {
-                TextField("Text Message", text: $draft, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .lineLimit(1...6)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 9)
-                    .glassBackground(in: RoundedRectangle(cornerRadius: 19, style: .continuous))
-                    .onSubmit(send)
-                SendButton(isSending: isSending,
-                           disabled: draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSending,
-                           action: send)
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .help("Send (⌘↩)")
-            }
+        HStack(alignment: .bottom, spacing: 8) {
+            TextField("Text Message", text: $draft, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .lineLimit(1...6)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .background(Style.soft, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+                .onSubmit(send)
+            SendButton(isSending: isSending,
+                       disabled: draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSending,
+                       action: send)
+                .keyboardShortcut(.return, modifiers: .command)
+                .help("Send (⌘↩)")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(14)
+        .background(Style.card)
     }
 
     private func send() {
@@ -233,12 +266,13 @@ struct MessageBubble: View {
             if !message.isIncoming { Spacer(minLength: 60) }
             Text(message.body)
                 .textSelection(.enabled)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .foregroundStyle(message.isIncoming ? Color.primary : Color.white)
+                .font(.system(size: 13))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .foregroundStyle(message.isIncoming ? Style.black : Style.onBlack)
                 .background(
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(message.isIncoming ? AnyShapeStyle(Color.primary.opacity(0.09)) : AnyShapeStyle(Color.accentColor))
+                        .fill(message.isIncoming ? Style.soft : Style.black)
                 )
                 .help(message.date.formatted(date: .abbreviated, time: .shortened))
             if message.isIncoming { Spacer(minLength: 60) }
@@ -272,11 +306,11 @@ struct NewMessageView: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
                     Button("Cancel", action: onDone)
-                        .buttonStyle(.borderless)
+                        .glassStyle()
                         .keyboardShortcut(.cancelAction)
                     Spacer()
                     VStack(spacing: 1) {
-                        Text("New Message").font(.headline)
+                        Text("New Message").heading(18)
                         Text("Sent from your phone").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -290,7 +324,7 @@ struct NewMessageView: View {
 
                 section("To") {
                     HStack(spacing: 10) {
-                        Image(systemName: "person.crop.circle.fill").foregroundStyle(.tint).font(.title3)
+                        Image(systemName: "person").foregroundStyle(Style.secondary)
                         TextField("Name or phone number", text: $recipient).textFieldStyle(.plain)
                     }
                     if !suggestions.isEmpty {
@@ -316,7 +350,7 @@ struct NewMessageView: View {
                 section("Message") {
                     TextField("Text Message", text: $draft, axis: .vertical)
                         .textFieldStyle(.plain)
-                        .font(.title3)
+                        .font(.system(size: 14))
                         .lineLimit(4...12)
                 }
             }
@@ -333,14 +367,12 @@ struct NewMessageView: View {
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title.uppercased())
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+            Text(title).caption()
             content()
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Style.soft, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private func send() {
@@ -376,7 +408,7 @@ enum MessageDates {
     }
 }
 
-/// The round send button: prominent glass in the accent color, like Messages.
+/// The round send button: lime once there's something to send.
 struct SendButton: View {
     let isSending: Bool
     let disabled: Bool
@@ -385,10 +417,15 @@ struct SendButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: isSending ? "ellipsis" : "arrow.up")
-                .font(.system(size: 14, weight: .bold))
-                .frame(width: 22, height: 22)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(disabled ? Style.secondary : Style.onLime)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 42, height: 42)
+                .background(disabled ? Style.soft : Style.lime, in: Circle())
+                .contentShape(Circle())
         }
-        .glassCircleStyle(tint: .accentColor)
+        .buttonStyle(PressStyle())
         .disabled(disabled)
+        .animation(.easeOut(duration: 0.2), value: disabled)
     }
 }

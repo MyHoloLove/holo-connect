@@ -3,30 +3,10 @@ import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UniformTypeIdentifiers
 
-// MARK: - Surfaces
-//
-// holo.connect follows Apple's design system: system components for content (group boxes,
-// grouped forms, gauges, lists) and Liquid Glass for the controls and navigation layer that
-// floats above it (toolbars, buttons, the call alert, toasts, mirror controls). On macOS 26+
-// these use Liquid Glass; earlier versions fall back to materials and bordered controls.
-
-/// A content group, drawn the way the system draws a `GroupBox`.
-struct CardBackground: ViewModifier {
-    var radius: CGFloat
-
-    func body(content: Content) -> some View {
-        content
-            .background(.quinary, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-    }
-}
+// MARK: - Surfaces and buttons (see Design/Style.swift for the colors and cards)
 
 extension View {
-    /// A content group (like `GroupBox`), for tiles and panels inside a screen.
-    func card(_ padding: CGFloat = 16, radius: CGFloat = 14) -> some View {
-        self.padding(padding).modifier(CardBackground(radius: radius))
-    }
-
-    /// Liquid Glass on macOS 26+, frosted material before that. For floating, non-button surfaces.
+    /// Liquid Glass on macOS 26+, frosted material before that. For surfaces floating over content.
     @ViewBuilder
     func glassBackground<S: Shape>(in shape: S, tint: Color? = nil, interactive: Bool = false) -> some View {
         if #available(macOS 26.0, *) {
@@ -40,58 +20,24 @@ extension View {
         }
     }
 
-    /// The primary action: prominent glass (tinted with the accent color, or `tint`).
-    @ViewBuilder
-    func prominentStyle(tint: Color? = nil) -> some View {
-        if #available(macOS 26.0, *) {
-            self.buttonStyle(.glassProminent).tint(tint)
-        } else {
-            self.buttonStyle(.borderedProminent).tint(tint)
-        }
+    /// The main action on a screen: ink, or red to stop something.
+    func prominentStyle(tint: Color? = nil) -> some View { buttonStyle(CapsuleStyle(tone: tint == nil ? .black : .red)) }
+
+    /// Any other button.
+    func glassStyle() -> some View { buttonStyle(CapsuleStyle()) }
+
+    /// A text field in a capsule.
+    func fieldStyle(height: CGFloat = 36) -> some View {
+        self
+            .textFieldStyle(.plain)
+            .font(.system(size: 13))
+            .padding(.horizontal, 15)
+            .frame(height: height)
+            .background(Style.soft, in: Capsule())
     }
 
-    /// A regular Liquid Glass button.
-    @ViewBuilder
-    func glassStyle() -> some View {
-        if #available(macOS 26.0, *) {
-            self.buttonStyle(.glass)
-        } else {
-            self.buttonStyle(.bordered)
-        }
-    }
-
-    /// A round Liquid Glass button (media controls, dial pad, call controls). `tint` makes it
-    /// prominent in that color, like Answer and Decline.
-    @ViewBuilder
-    func glassCircleStyle(tint: Color? = nil) -> some View {
-        if #available(macOS 26.0, *) {
-            if let tint {
-                self.buttonStyle(.glassProminent).tint(tint).buttonBorderShape(.circle)
-            } else {
-                self.buttonStyle(.glass).buttonBorderShape(.circle)
-            }
-        } else {
-            if let tint {
-                self.buttonStyle(.borderedProminent).tint(tint).buttonBorderShape(.circle)
-            } else {
-                self.buttonStyle(.bordered).buttonBorderShape(.circle)
-            }
-        }
-    }
-
-    /// A Liquid Glass tile button for multi-line content (quick actions).
-    @ViewBuilder
-    func glassTileStyle(radius: CGFloat = 16) -> some View {
-        if #available(macOS 26.0, *) {
-            self.buttonStyle(.glass).buttonBorderShape(.roundedRectangle(radius: radius))
-        } else {
-            self.buttonStyle(TileFallbackStyle(radius: radius))
-        }
-    }
-
-    func appBackground() -> some View {
-        self.background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
-    }
+    /// A screen's margins inside the window.
+    func screenMargins() -> some View { padding(.leading, 4).padding(.trailing, 24).padding(.bottom, 24) }
 }
 
 /// Groups glass shapes so they blend and morph together (`GlassEffectContainer` on macOS 26+).
@@ -108,42 +54,20 @@ struct GlassGroup<Content: View>: View {
     }
 }
 
-/// Before Liquid Glass: a tile button drawn as a content group that brightens when pressed.
-private struct TileFallbackStyle: ButtonStyle {
-    var radius: CGFloat
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .padding(10)
-            .background(.quinary, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(Color.primary.opacity(configuration.isPressed ? 0.08 : 0))
-            }
-    }
-}
-
 // MARK: - Building blocks
 
-/// A System Settings–style rounded-square icon.
+/// A round badge with a symbol.
 struct IconBadge: View {
     let symbol: String
-    var color: Color = .accentColor
+    var color: Color = Style.black
     var size: CGFloat = 32
 
     var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
-            .fill(color.gradient)
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.42, weight: .semibold))
+            .foregroundStyle(color == Style.black ? Style.onBlack : .white)
             .frame(width: size, height: size)
-            .overlay {
-                Image(systemName: symbol)
-                    .font(.system(size: size * 0.48, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
-                    .strokeBorder(.white.opacity(0.18), lineWidth: 0.5)
-            }
+            .background(color, in: Circle())
     }
 }
 
@@ -169,11 +93,11 @@ struct KeyCap: View {
     let text: String
     var body: some View {
         Text(text)
-            .font(.system(.caption, design: .rounded).weight(.semibold))
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.primary.opacity(0.07)))
-            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+            .font(.system(size: 11.5, weight: .medium))
+            .padding(.horizontal, 9)
+            .frame(height: 24)
+            .background(Color.primary.opacity(0.1), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .fixedSize()
     }
 }
 
@@ -188,27 +112,28 @@ struct PhoneFrame<Content: View>: View {
         GeometryReader { geo in
             let width = geo.size.width
             let height = geo.size.height
-            let bezel = max(5, width * 0.032)
-            let radius = width * 0.15
+            let edge = max(1.5, width * 0.011)
+            let bezel = edge + max(2.5, width * 0.021)
+            let radius = width * 0.145
             ZStack {
+                // The metal band around the edge.
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(LinearGradient(colors: [Color(white: 0.24), Color(white: 0.07)],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(LinearGradient(colors: [.white.opacity(0.4), .white.opacity(0.04), .white.opacity(0.18)],
-                                                 startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+                    .fill(AngularGradient(colors: [Color(white: 0.78), Color(white: 0.32), Color(white: 0.6), Color(white: 0.2),
+                                                   Color(white: 0.7), Color(white: 0.36), Color(white: 0.78)], center: .center))
+                RoundedRectangle(cornerRadius: radius - edge, style: .continuous)
+                    .fill(Color.black)
+                    .padding(edge)
                 content
                     .frame(width: width - bezel * 2, height: height - bezel * 2)
                     .clipShape(RoundedRectangle(cornerRadius: radius - bezel, style: .continuous))
                 Circle()
                     .fill(Color.black)
-                    .overlay(Circle().stroke(Color(white: 0.22), lineWidth: 1))
-                    .frame(width: width * 0.042, height: width * 0.042)
-                    .position(x: width / 2, y: bezel + width * 0.055)
+                    .overlay(Circle().fill(Color(hex: 0x2B3A6B).opacity(0.8)).padding(width * 0.013))
+                    .frame(width: width * 0.044, height: width * 0.044)
+                    .position(x: width / 2, y: bezel + width * 0.05)
             }
         }
         .aspectRatio(aspectRatio, contentMode: .fit)
-        .shadow(color: .black.opacity(0.3), radius: 22, y: 12)
     }
 }
 
@@ -265,10 +190,20 @@ enum Palette {
         [Color(red: 0.2, green: 0.78, blue: 0.75), Color(red: 0.05, green: 0.5, blue: 0.6)],
     ]
 
-    static func colors(for seed: String) -> [Color] {
+    /// Quiet fills for people without a picture.
+    static let soft: [Color] = [
+        Color(light: 0xDCE2F1, dark: 0x333B55), Color(light: 0xCBE3D7, dark: 0x274A3B), Color(light: 0xEFE3D3, dark: 0x4A3D2C),
+        Color(light: 0xE6DCF4, dark: 0x40345A), Color(light: 0xE7EFB8, dark: 0x454C22), Color(light: 0xF3D9D6, dark: 0x532F31),
+        Color(light: 0xD3E8EE, dark: 0x274650),
+    ]
+
+    static func colors(for seed: String) -> [Color] { pairs[index(seed, pairs.count)] }
+    static func soft(for seed: String) -> Color { soft[index(seed, soft.count)] }
+
+    private static func index(_ seed: String, _ count: Int) -> Int {
         var hash: UInt64 = 5381
         for byte in seed.utf8 { hash = (hash &* 33) &+ UInt64(byte) }
-        return pairs[Int(hash % UInt64(pairs.count))]
+        return Int(hash % UInt64(count))
     }
 }
 

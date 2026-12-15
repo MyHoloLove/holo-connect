@@ -216,16 +216,40 @@ final class AppLibrary {
                     return await Scrcpy.appLabels(scrcpy: scrcpy, serial: serial)
                 }()
                 let found = try await adb.launchableApps(serial)
-                let labels = await labelsTask
+                // Reading every app's name takes the phone several seconds, so show the apps with
+                // the names from last time first.
+                var labels = Self.savedLabels()
                 apkPaths = await pathsTask
-                apps = found
-                    .map { AndroidApp(package: $0.package, isSystem: $0.isSystem, label: labels[$0.package]) }
-                    .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                apps = Self.named(found, labels)
+                let fresh = await labelsTask
+                if !fresh.isEmpty {
+                    labels.merge(fresh) { $1 }
+                    Self.save(labels)
+                    apps = Self.named(found, labels)
+                }
             } catch {
                 self.error = error.localizedDescription
             }
             isLoading = false
         }
+    }
+
+    private static func named(_ found: [AndroidApp], _ labels: [String: String]) -> [AndroidApp] {
+        found.map { AndroidApp(package: $0.package, isSystem: $0.isSystem, label: labels[$0.package]) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private static let labelsURL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
+        .appendingPathComponent("holo.connect/app-names.json")
+
+    private static func savedLabels() -> [String: String] {
+        guard let data = try? Data(contentsOf: labelsURL) else { return [:] }
+        return (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
+    }
+
+    private static func save(_ labels: [String: String]) {
+        try? FileManager.default.createDirectory(at: labelsURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(labels).write(to: labelsURL)
     }
 
     func remove(_ package: String) {

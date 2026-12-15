@@ -2,132 +2,65 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-// Building blocks shared by holo.connect's screens: a header card per page, titled groups of
-// icon rows for setup and options, status badges, activity cards and a drop zone. Content
-// surfaces are quiet system fills; controls on them use Liquid Glass (see Theme.swift).
-
-// MARK: - Icons
-
-/// A soft, tinted icon: the symbol in its color on a light wash of the same color.
-struct TintedIcon: View {
-    let symbol: String
-    var tint: Color = .accentColor
-    var size: CGFloat = 32
-    var circle = false
-
-    var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: size * 0.46, weight: .semibold))
-            .foregroundStyle(tint)
-            .frame(width: size, height: size)
-            .background(tint.opacity(0.15), in: circle
-                ? AnyShape(Circle())
-                : AnyShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)))
-    }
-}
+// Building blocks shared by holo.connect's screens: the title row, cards of rows, empty states and
+// the search field.
 
 /// "● Connected over USB": a status line with a colored dot.
 struct StatusLine: View {
     let text: String
-    var color: Color = .green
+    var color: Color = Style.green
 
     var body: some View {
-        HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 7, height: 7)
-            Text(text).foregroundStyle(.secondary).lineLimit(1)
+        HStack(spacing: 7) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text(text).font(.system(size: 13)).foregroundStyle(Style.secondary).lineLimit(1)
         }
-    }
-}
-
-/// "✓ Ready": a short colored status.
-struct StatusBadge: View {
-    let text: String
-    var color: Color = .green
-    var symbol = "checkmark.circle.fill"
-
-    var body: some View {
-        Label(text, systemImage: symbol)
-            .font(.callout.weight(.semibold))
-            .foregroundStyle(color)
-            .labelStyle(.titleAndIcon)
-    }
-}
-
-/// A soft capsule with a symbol and a few words (connection, battery, storage).
-struct Chip: View {
-    var symbol: String?
-    let text: String
-    var tint: Color?
-
-    var body: some View {
-        HStack(spacing: 5) {
-            if let symbol { Image(systemName: symbol).foregroundStyle(tint ?? .secondary) }
-            Text(text)
-        }
-        .font(.caption.weight(.medium))
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(.quinary, in: Capsule())
     }
 }
 
 // MARK: - Page header
 
-/// The card at the top of a screen: icon, title, a status or subtitle, and the screen's main actions.
+/// The top of a screen: its name, large and light, a line about it, and its actions.
 struct PageHeader<Actions: View>: View {
-    let symbol: String
-    var tint: Color = .accentColor
     let title: String
     var subtitle: String?
     var status: (text: String, color: Color)?
     @ViewBuilder var actions: Actions
 
     var body: some View {
-        HStack(spacing: 16) {
-            TintedIcon(symbol: symbol, tint: tint, size: 54, circle: true)
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .center, spacing: 16) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.title2.weight(.semibold))
+                    .heading(36)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityAddTraits(.isHeader)
                 if let status {
                     StatusLine(text: status.text, color: status.color)
                 } else if let subtitle {
-                    Text(subtitle).foregroundStyle(.secondary).lineLimit(2)
+                    Text(subtitle).font(.system(size: 13)).foregroundStyle(Style.secondary).lineLimit(1)
+                        .contentTransition(.numericText())
                 }
             }
             Spacer(minLength: 12)
             HStack(spacing: 8) { actions }
                 .controlSize(.large)
+                .fixedSize()
         }
-        .padding(.horizontal, 22)
-        .padding(.vertical, 18)
-        .background(.quinary, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(.leading, 6)
+        .frame(height: 64)
     }
 }
 
 extension PageHeader where Actions == EmptyView {
-    init(symbol: String, tint: Color = .accentColor, title: String, subtitle: String? = nil,
-         status: (text: String, color: Color)? = nil) {
-        self.init(symbol: symbol, tint: tint, title: title, subtitle: subtitle, status: status) { EmptyView() }
-    }
-}
-
-extension View {
-    /// Screens with a page header don't repeat their title in the window's toolbar.
-    @ViewBuilder
-    func hidesToolbarTitle() -> some View {
-        if #available(macOS 15.0, *) {
-            self.toolbar(removing: .title)
-        } else {
-            self
-        }
+    init(title: String, subtitle: String? = nil, status: (text: String, color: Color)? = nil) {
+        self.init(title: title, subtitle: subtitle, status: status) { EmptyView() }
     }
 }
 
 // MARK: - Grouped rows
 
-/// A titled group of rows, like "Mirroring Setup".
+/// A card of rows with a title.
 struct RowGroup<Content: View, Accessory: View>: View {
     var title: String?
     @ViewBuilder var accessory: Accessory
@@ -137,19 +70,18 @@ struct RowGroup<Content: View, Accessory: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             if let title {
                 HStack {
-                    Text(title).font(.headline)
+                    Text(title).heading(19)
                     Spacer()
                     accessory
                 }
-                .padding(.horizontal, 18)
-                .padding(.top, 14)
-                .padding(.bottom, 10)
-                Divider().padding(.horizontal, 18)
+                .padding(.horizontal, 22)
+                .padding(.top, 20)
+                .padding(.bottom, 8)
             }
             content
         }
-        .padding(.bottom, 4)
-        .background(.quinary, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.bottom, 8)
+        .card()
     }
 }
 
@@ -159,10 +91,9 @@ extension RowGroup where Accessory == EmptyView {
     }
 }
 
-/// A row with a tinted icon, a title and description, and its control on the right.
+/// A row with a symbol in a circle, a title and description, and its control on the right.
 struct IconRow<Trailing: View>: View {
     let symbol: String
-    var tint: Color = .accentColor
     let title: String
     var subtitle: String?
     var divider = true
@@ -171,243 +102,170 @@ struct IconRow<Trailing: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 14) {
-                TintedIcon(symbol: symbol, tint: tint, size: 32)
+                Image(systemName: symbol)
+                    .font(.system(size: 14, weight: .medium))
+                    .frame(width: 38, height: 38)
+                    .background(Style.soft, in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.body.weight(.medium))
+                    Text(title).font(.system(size: 13.5, weight: .medium))
                     if let subtitle {
-                        Text(subtitle)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+                        Text(subtitle).font(.system(size: 12)).foregroundStyle(Style.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer(minLength: 12)
                 trailing
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 11)
-            if divider {
-                Divider().padding(.leading, 64).padding(.trailing, 18)
-            }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 10)
+            if divider { Rectangle().fill(Style.hairline).frame(height: 1).padding(.leading, 74).padding(.trailing, 22) }
         }
     }
 }
 
 extension IconRow where Trailing == EmptyView {
-    init(symbol: String, tint: Color = .accentColor, title: String, subtitle: String? = nil, divider: Bool = true) {
-        self.init(symbol: symbol, tint: tint, title: title, subtitle: subtitle, divider: divider) { EmptyView() }
+    init(symbol: String, title: String, subtitle: String? = nil, divider: Bool = true) {
+        self.init(symbol: symbol, title: title, subtitle: subtitle, divider: divider) { EmptyView() }
     }
 }
 
-/// A switch for an `IconRow`.
-struct RowToggle: View {
-    @Binding var isOn: Bool
+// MARK: - Loading
+
+/// Soft shapes where content is about to be, breathing while it loads.
+struct SkeletonGrid: View {
+    let minimum: CGFloat
+    var spacing: CGFloat = 8
+    var radius: CGFloat = 16
+    /// Draws a name under each shape.
+    var named = false
+    var fill = Style.soft
+    @State private var bright = false
+
     var body: some View {
-        Toggle("", isOn: $isOn).labelsHidden().toggleStyle(.switch)
+        GeometryReader { geo in
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: minimum), spacing: spacing)], spacing: spacing) {
+                ForEach(0..<96, id: \.self) { _ in
+                    if named {
+                        VStack(spacing: 12) {
+                            RoundedRectangle(cornerRadius: radius, style: .continuous).fill(fill).frame(width: 68, height: 68)
+                            Capsule().fill(fill).frame(width: 54, height: 9)
+                        }
+                        .padding(.vertical, 14)
+                    } else {
+                        RoundedRectangle(cornerRadius: radius, style: .continuous).fill(fill).aspectRatio(1, contentMode: .fit)
+                    }
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+            .clipped()
+        }
+        .opacity(bright ? 1 : 0.45)
+        .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { bright = true } }
+        .accessibilityElement()
+        .accessibilityLabel("Loading")
     }
 }
 
-// MARK: - Activity cards
+// MARK: - Empty states
 
-/// A card that leads to a screen: icon, title, a line about what's new, a count and a chevron.
-struct ActivityCard: View {
+/// A quiet invitation for an empty area.
+struct EmptyNote: View {
     let symbol: String
-    var tint: Color = .accentColor
     let title: String
-    let subtitle: String
-    var count: Int = 0
-    let action: () -> Void
-
-    @State private var hovering = false
+    let text: String
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 14) {
-                TintedIcon(symbol: symbol, tint: tint, size: 42)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline)
-                    Text(subtitle)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                if count > 0 {
-                    Text("\(count)")
-                        .font(.caption.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(tint, in: Capsule())
-                }
-                Image(systemName: "chevron.right")
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.quinary, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Color.primary.opacity(hovering ? 0.04 : 0))
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        VStack(spacing: 6) {
+            Image(systemName: symbol)
+                .font(.system(size: 22, weight: .medium))
+                .frame(width: 64, height: 64)
+                .background(Style.soft, in: Circle())
+                .padding(.bottom, 10)
+            Text(title).heading(20)
+            Text(text).font(.system(size: 13)).foregroundStyle(Style.secondary).multilineTextAlignment(.center)
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.15), value: hovering)
+        .frame(maxWidth: 320)
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
     }
 }
 
-// MARK: - Drop zone
+// MARK: - Search
 
-/// A dashed drop target for files and folders, with a button to choose them instead.
-struct DropZone: View {
-    let title: String
-    let subtitle: String
-    var buttonTitle = "Choose Files…"
-    let onChoose: () -> Void
-    let onDrop: ([URL]) -> Void
-
-    @State private var targeted = false
-
-    var body: some View {
-        HStack(spacing: 16) {
-            TintedIcon(symbol: "square.and.arrow.up", tint: .accentColor, size: 52)
-                .symbolEffect(.bounce, value: targeted)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline)
-                Text(subtitle).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 12)
-            Button(action: onChoose) {
-                Label(buttonTitle, systemImage: "folder")
-            }
-            .glassStyle()
-            .controlSize(.large)
-        }
-        .padding(20)
-        .background {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Color.accentColor.opacity(targeted ? 0.08 : 0))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(targeted ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.separator),
-                              style: StrokeStyle(lineWidth: 1.5, dash: [7, 6]))
-        }
-        .dropDestination(for: URL.self) { urls, _ in
-            let files = urls.filter(\.isFileURL)
-            guard !files.isEmpty else { return false }
-            onDrop(files)
-            return true
-        } isTargeted: { targeted = $0 }
-        .animation(.easeOut(duration: 0.15), value: targeted)
-    }
-}
-
-// MARK: - Phone thumbnail
-
-/// A small picture of the phone's screen (its last live preview), or a lock-screen stand-in.
-struct PhoneThumbnail: View {
-    var image: NSImage?
-    var width: CGFloat = 30
-
-    var body: some View {
-        let height = width * 2.05
-        ZStack {
-            if let image {
-                Image(nsImage: image).resizable().scaledToFill()
-            } else {
-                LinearGradient(colors: [Color(red: 0.1, green: 0.2, blue: 0.45), Color(red: 0.05, green: 0.45, blue: 0.5),
-                                        Color(red: 0.1, green: 0.6, blue: 0.45)],
-                               startPoint: .top, endPoint: .bottom)
-            }
-        }
-        .frame(width: width, height: height)
-        .clipShape(RoundedRectangle(cornerRadius: width * 0.2, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: width * 0.2, style: .continuous)
-                .strokeBorder(Color.black.opacity(0.85), lineWidth: max(1.5, width * 0.05))
-        }
-    }
-}
-
-// MARK: - Flow layout
-
-/// Lays its children out in rows, wrapping to the next row when one is full (chips, tags).
-struct FlowLayout: Layout {
-    var spacing: CGFloat = 6
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? .infinity
-        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0, widest: CGFloat = 0
-        for view in subviews {
-            let size = view.sizeThatFits(.unspecified)
-            if x > 0, x + size.width > width {
-                y += rowHeight + spacing
-                x = 0
-                rowHeight = 0
-            }
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
-            widest = max(widest, x - spacing)
-        }
-        return CGSize(width: min(widest, width), height: y + rowHeight)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX, y = bounds.minY, rowHeight: CGFloat = 0
-        for view in subviews {
-            let size = view.sizeThatFits(.unspecified)
-            if x > bounds.minX, x + size.width > bounds.maxX {
-                y += rowHeight + spacing
-                x = bounds.minX
-                rowHeight = 0
-            }
-            view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
-        }
-    }
-}
-
-// MARK: - Search field
-
-/// The system search field (NSSearchField), for searching inside a panel rather than the toolbar.
-struct SearchField: NSViewRepresentable {
+/// A search field in a capsule.
+struct SearchField: View {
     @Binding var text: String
     var prompt: String = "Search"
+    /// On a card rather than on the canvas.
+    var onCard = false
 
-    func makeNSView(context: Context) -> NSSearchField {
-        let field = NSSearchField()
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium)).foregroundStyle(Style.secondary)
+            QuietTextField(text: $text, prompt: prompt)
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Style.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Clear")
+            }
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 11)
+        .frame(height: 40)
+        .background(onCard ? Style.soft : Style.pill, in: Capsule())
+    }
+}
+
+/// A bare text field that doesn't take the keyboard when its screen opens (the window gives the
+/// focus to the first field it finds). A click still puts the cursor in it.
+private struct QuietTextField: NSViewRepresentable {
+    @Binding var text: String
+    var prompt: String
+
+    func makeNSView(context: Context) -> NSTextField {
+        let field = NSTextField()
+        field.isBezeled = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = .systemFont(ofSize: 13)
+        field.usesSingleLineMode = true
+        field.lineBreakMode = .byTruncatingTail
+        field.cell?.isScrollable = true
         field.placeholderString = prompt
         field.delegate = context.coordinator
-        field.sendsSearchStringImmediately = true
-        field.controlSize = .regular
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        // Don't take the keyboard focus when a screen opens (the window gives it to the first
-        // field it finds); a click still puts the cursor here.
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.setAccessibilityLabel(prompt)
         field.refusesFirstResponder = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak field] in field?.refusesFirstResponder = false }
         return field
     }
 
-    func updateNSView(_ field: NSSearchField, context: Context) {
+    func updateNSView(_ field: NSTextField, context: Context) {
+        context.coordinator.text = $text
         if field.stringValue != text { field.stringValue = text }
         field.placeholderString = prompt
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
 
-    final class Coordinator: NSObject, NSSearchFieldDelegate {
+    final class Coordinator: NSObject, NSTextFieldDelegate {
         var text: Binding<String>
         init(text: Binding<String>) { self.text = text }
 
         func controlTextDidChange(_ note: Notification) {
-            guard let field = note.object as? NSSearchField else { return }
+            guard let field = note.object as? NSTextField else { return }
             text.wrappedValue = field.stringValue
+        }
+
+        /// Esc clears the search.
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard selector == #selector(NSResponder.cancelOperation(_:)), !text.wrappedValue.isEmpty else { return false }
+            text.wrappedValue = ""
+            return true
         }
     }
 }

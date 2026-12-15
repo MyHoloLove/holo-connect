@@ -11,10 +11,12 @@ struct HoloConnectApp: App {
         Window("holo.connect", id: "main") {
             RootView()
                 .environment(model)
-                .frame(minWidth: 980, minHeight: 640)
+                .frame(minWidth: 1080, minHeight: 690)
+                .ignoresSafeArea()
         }
-        .defaultSize(width: 1180, height: 760)
-        .windowToolbarStyle(.unified)
+        .defaultSize(width: 1300, height: 820)
+        // Each screen draws its own title, on the canvas.
+        .windowStyle(.hiddenTitleBar)
         .commands { HoloConnectCommands(model: model) }
 
         Settings {
@@ -35,8 +37,17 @@ struct HoloConnectApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Also makes `swift run` behave like a real app (Dock icon, focus).
-        NSApp.setActivationPolicy(.regular)
-        NSApp.activate(ignoringOtherApps: true)
+        // Diagnostics: `-inBackground YES` stays out of the Dock and behind other windows.
+        let inBackground = UserDefaults.standard.bool(forKey: "inBackground")
+        NSApp.setActivationPolicy(inBackground ? .accessory : .regular)
+        if inBackground {
+            DispatchQueue.main.async { NSApp.windows.forEach { $0.orderBack(nil) } }
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        AppAppearance.current.apply()
+        // Tells a development build apart from an installed copy in the Dock.
+        if Updater.isDevelopmentBuild { NSApp.dockTile.badgeLabel = "DEV" }
         // Diagnostics: `-forceAppearance light|dark` (screenshots in either mode).
         switch UserDefaults.standard.string(forKey: "forceAppearance") {
         case "light": NSApp.appearance = NSAppearance(named: .aqua)

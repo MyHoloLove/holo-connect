@@ -11,31 +11,33 @@ struct WirelessView: View {
     private var pairing: WirelessPairing { model.pairing }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                header
-                HStack(alignment: .top, spacing: 16) {
-                    qrCard.frame(width: 340)
-                    otherWays
-                }
-                if let message = pairing.message {
-                    HStack(spacing: 8) {
-                        Image(systemName: message.hasPrefix("Connected") ? "checkmark.circle.fill" : "info.circle.fill")
-                            .foregroundStyle(message.hasPrefix("Connected") ? Color.green : Color.secondary)
-                        Text(message)
+        VStack(spacing: 22) {
+            header
+            ScrollView {
+                HStack(alignment: .top, spacing: Style.gap) {
+                    qrCard.frame(width: 380)
+                    VStack(spacing: Style.gap) {
+                        otherWays
+                        if let message = pairing.message {
+                            HStack(spacing: 10) {
+                                Image(systemName: message.hasPrefix("Connected") ? "checkmark.circle.fill" : "info.circle.fill")
+                                    .foregroundStyle(message.hasPrefix("Connected") ? Style.green : Style.secondary)
+                                Text(message).font(.system(size: 13))
+                                Spacer(minLength: 0)
+                            }
+                            .padding(18)
+                            .card()
+                            .transition(.opacity)
+                        }
                     }
-                    .font(.callout)
-                    .transition(.opacity)
                 }
+                .padding(.bottom, 24)
             }
-            .padding(.horizontal, 28)
-            .padding(.top, 6)
-            .padding(.bottom, 28)
-            .frame(maxWidth: 980)
-            .frame(maxWidth: .infinity)
+            .scrollIndicators(.never)
         }
+        .screenMargins()
+        .padding(.bottom, -24)
         .navigationTitle("Wireless")
-        .hidesToolbarTitle()
         .task {
             if let adb = model.adb, pairing.phase == .idle || isFinished {
                 pairing.beginQRPairing(adb: adb)
@@ -55,15 +57,16 @@ struct WirelessView: View {
 
     private var qrCard: some View {
         VStack(spacing: 18) {
-            HStack(spacing: 12) {
-                TintedIcon(symbol: "qrcode", tint: .blue, size: 32)
-                Text("Pair with QR Code").font(.headline)
-                Spacer()
+            CardHeader(title: "Pair with a QR code") {
+                CircleButton(symbol: "arrow.clockwise", help: "New code", size: 36, tone: .clear) {
+                    if let adb = model.adb { pairing.beginQRPairing(adb: adb) }
+                }
+                .background(Style.card.opacity(0.6), in: Circle())
             }
             ZStack {
                 QRCodeView(text: pairing.qrPayload)
                     .padding(14)
-                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white))
+                    .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color.white))
                     .opacity(pairing.serviceName.isEmpty ? 0 : 1)
                     .blur(radius: isFinished ? 6 : 0)
                 if case .connected = pairing.phase {
@@ -85,13 +88,9 @@ struct WirelessView: View {
             }
             .font(.callout)
             .frame(maxWidth: .infinity, alignment: .leading)
-
-            Button("New Code") {
-                if let adb = model.adb { pairing.beginQRPairing(adb: adb) }
-            }
-            .buttonStyle(.link)
         }
-        .card(20)
+        .padding(22)
+        .card(.lavender)
     }
 
     @ViewBuilder
@@ -99,10 +98,10 @@ struct WirelessView: View {
         HStack(spacing: 8) {
             switch pairing.phase {
             case .idle:
-                Text("Preparing…").foregroundStyle(.secondary)
+                Text("Preparing…").foregroundStyle(Style.secondary)
             case .waitingForScan:
                 ProgressView().controlSize(.small)
-                Text("Waiting for your phone…").foregroundStyle(.secondary)
+                Text("Waiting for your phone…").foregroundStyle(Style.secondary)
             case .pairing:
                 ProgressView().controlSize(.small)
                 Text("Pairing…")
@@ -126,9 +125,9 @@ struct WirelessView: View {
 
     private var header: some View {
         let onWiFi = device?.isWireless == true
-        return PageHeader(symbol: "wifi", tint: .blue, title: "Wireless",
+        return PageHeader(title: "Wireless",
                           subtitle: onWiFi ? nil : "Use your phone without a cable. Your phone and Mac need to be on the same Wi‑Fi network.",
-                          status: onWiFi ? ("Connected over Wi‑Fi\(device.map { " · \($0.serial)" } ?? "")", .green) : nil) {
+                          status: onWiFi ? ("Connected over Wi‑Fi\(device.map { " at \($0.serial)" } ?? "")", Style.green) : nil) {
             if let device, device.isWireless {
                 Button("Disconnect") {
                     if let adb = model.adb { pairing.disconnectWireless(device, adb: adb) }
@@ -151,43 +150,42 @@ struct WirelessView: View {
     // MARK: Other ways
 
     private var otherWays: some View {
-        RowGroup("Other Ways to Connect") {
-            IconRow(symbol: "number", tint: .purple, title: "Pair with Code",
+        RowGroup("Other ways to connect") {
+            IconRow(symbol: "number", title: "Pair with Code",
                     subtitle: "Wireless debugging › Pair device with pairing code", divider: false)
             HStack(spacing: 8) {
-                TextField("IP address & port", text: $pairAddress, prompt: Text("192.168.1.20:37155"))
-                TextField("Code", text: $pairCode, prompt: Text("123456"))
-                    .frame(width: 90)
+                TextField("IP address & port", text: $pairAddress, prompt: Text("192.168.1.20:37155")).fieldStyle(height: 34)
+                TextField("Code", text: $pairCode, prompt: Text("123456")).fieldStyle(height: 34)
+                    .frame(width: 96)
                 Button("Pair") {
                     if let adb = model.adb { pairing.pair(address: pairAddress, code: pairCode, adb: adb) }
                 }
                 .disabled(pairAddress.isEmpty || pairCode.isEmpty || pairing.isBusy)
                 .glassStyle()
             }
-            .textFieldStyle(.roundedBorder)
-            .padding(.leading, 64)
-            .padding(.trailing, 18)
+            .padding(.leading, 74)
+            .padding(.trailing, 22)
             .padding(.bottom, 12)
-            Divider().padding(.leading, 64).padding(.trailing, 18)
+            Rectangle().fill(Style.hairline).frame(height: 1).padding(.leading, 74).padding(.trailing, 22)
 
-            IconRow(symbol: "network", tint: .teal, title: "Connect to Address",
+            IconRow(symbol: "network", title: "Connect to Address",
                     subtitle: "For a phone that’s already paired", divider: false)
             HStack(spacing: 8) {
                 TextField("IP address", text: $connectAddress, prompt: Text("192.168.1.20:5555"))
-                    .textFieldStyle(.roundedBorder)
                     .onSubmit(connect)
+                    .fieldStyle(height: 34)
                 Button("Connect", action: connect)
                     .disabled(connectAddress.isEmpty || pairing.isBusy)
                     .glassStyle()
             }
-            .padding(.leading, 64)
-            .padding(.trailing, 18)
+            .padding(.leading, 74)
+            .padding(.trailing, 22)
             .padding(.bottom, 12)
 
             if !pairing.nearby.isEmpty {
-                Divider().padding(.leading, 64).padding(.trailing, 18)
+                Rectangle().fill(Style.hairline).frame(height: 1).padding(.leading, 74).padding(.trailing, 22)
                 ForEach(pairing.nearby) { service in
-                    IconRow(symbol: "smartphone", tint: .green, title: service.name, subtitle: service.address,
+                    IconRow(symbol: "smartphone", title: service.name, subtitle: service.address,
                             divider: service.id != pairing.nearby.last?.id) {
                         Button("Connect") {
                             if let adb = model.adb { pairing.connect(address: service.address, adb: adb) }
@@ -212,9 +210,9 @@ struct StepLine: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text("\(number)")
                 .font(.caption.weight(.bold))
-                .foregroundStyle(.white)
-                .frame(width: 18, height: 18)
-                .background(Circle().fill(Color.accentColor))
+                .foregroundStyle(Style.onBlack)
+                .frame(width: 20, height: 20)
+                .background(Circle().fill(Style.black))
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
     }

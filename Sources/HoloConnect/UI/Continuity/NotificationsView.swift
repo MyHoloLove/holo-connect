@@ -35,65 +35,60 @@ struct NotificationsView: View {
 
     var body: some View {
         @Bindable var continuity = model.continuity
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                PageHeader(symbol: "bell.badge.fill", tint: .red, title: "Notifications",
-                           subtitle: "From \(device.name)") {
-                    HStack(spacing: 10) {
-                        Text("Show on Mac").foregroundStyle(.secondary)
-                        Toggle("Show on Mac", isOn: $continuity.macNotificationsEnabled)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                            .controlSize(.regular)
-                    }
-                    .help("Show your phone’s notifications as Mac notifications")
+        VStack(spacing: 16) {
+            PageHeader(title: "Notifications", subtitle: continuity.notifications.isEmpty ? "From \(device.name)" : "\(continuity.notifications.count) on \(device.name)") {
+                if !continuity.notifications.isEmpty {
+                    SearchField(text: $search, prompt: "Search").frame(width: 210)
                 }
-                RowGroup(title: "Recent") {
-                    SearchField(text: $search, prompt: "Search")
-                        .frame(width: 220)
-                    Menu {
-                        Button("All Apps") { appFilter = nil }
-                        Divider()
-                        ForEach(apps, id: \.self) { package in
-                            Button(appName(package)) { appFilter = package }
-                        }
-                    } label: {
-                        Text(appFilter.map(appName) ?? "All Apps")
-                    }
-                    .menuStyle(.button)
-                    .glassStyle()
-                    .fixedSize()
-                    .disabled(apps.isEmpty)
-                } content: {
-                    if groups.isEmpty {
-                        Group {
-                            if continuity.notifications.isEmpty {
-                                ContentUnavailableView("No Notifications", systemImage: "bell.slash",
-                                                       description: Text("New notifications from \(device.name) appear here and on your Mac."))
-                            } else {
-                                ContentUnavailableView.search(text: search)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 280)
-                    } else {
-                        VStack(alignment: .leading, spacing: 18) {
-                            ForEach(groups, id: \.package) { group in
-                                NotificationGroup(package: group.package, items: group.items, device: device)
-                            }
-                        }
-                        .padding(18)
-                    }
+                HStack(spacing: 10) {
+                    Text("Show on Mac").font(.system(size: 13, weight: .medium)).lineLimit(1)
+                    Toggle("Show on Mac", isOn: $continuity.macNotificationsEnabled)
+                        .toggleStyle(SwitchStyle())
                 }
+                .padding(.leading, 18).padding(.trailing, 10)
+                .frame(height: 40)
+                .background(Style.pill, in: Capsule())
+                .help("Show your phone’s notifications as Mac notifications")
             }
-            .padding(.horizontal, 28)
-            .padding(.top, 6)
-            .padding(.bottom, 28)
-            .frame(maxWidth: 860)
-            .frame(maxWidth: .infinity)
+            if apps.count > 1 {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) {
+                        PlaceChip(title: "All", symbol: "tray.full", selected: appFilter == nil) { withAnimation(.move) { appFilter = nil } }
+                        ForEach(apps, id: \.self) { package in
+                            PlaceChip(title: appName(package), selected: appFilter == package) {
+                                withAnimation(.move) { appFilter = appFilter == package ? nil : package }
+                            } icon: { PackageIcon(package: package, device: device, size: 20) }
+                        }
+                    }
+                }
+                .scrollIndicators(.never)
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            }
+            if groups.isEmpty {
+                if continuity.notifications.isEmpty {
+                    EmptyNote(symbol: "bell", title: "All caught up",
+                              text: "New notifications from \(device.name) appear here and on your Mac.")
+                } else {
+                    ContentUnavailableView.search(text: search)
+                }
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: Style.gap) {
+                        ForEach(groups, id: \.package) { group in
+                            NotificationGroup(package: group.package, items: group.items, device: device)
+                        }
+                    }
+                    .padding(.bottom, 24)
+                }
+                .scrollIndicators(.never)
+            }
+        }
+        .screenMargins()
+        .padding(.bottom, -24)
+        .task(id: device.id) {
+            if let adb = model.adb { model.apps.load(device, adb: adb) } // app names and icons
         }
         .navigationTitle("Notifications")
-        .navigationSubtitle(device.name)
-        .hidesToolbarTitle()
     }
 
     private func appName(_ package: String) -> String {
@@ -107,47 +102,60 @@ private struct NotificationGroup: View {
     let package: String
     let items: [PhoneNotification]
     let device: Device
-    @State private var icon: AppIcon?
 
     private var app: AndroidApp {
         model.apps.apps.first { $0.package == package } ?? AndroidApp(package: package, isSystem: false)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                AppIconView(app: app, size: 22, icon: icon)
-                Text(app.hasRealName ? app.name : (icon?.label ?? app.name)).font(.headline)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 11) {
+                PackageIcon(package: package, device: device, size: 30)
+                Text(app.hasRealName ? app.name : (model.appIcons.cached(package)?.label ?? app.name)).heading(17)
                 Spacer()
-                Button("Open") { model.openPhoneApp(package) }
-                    .buttonStyle(.link)
+                CircleButton(symbol: "arrow.up.right", help: "Open on your Mac", size: 34, tone: .soft) { model.openPhoneApp(package) }
             }
+            .padding(.leading, 8)
+            .padding(.bottom, 6)
             ForEach(items) { item in
-                Button { model.openPhoneApp(package) } label: {
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(item.title).font(.callout.weight(.semibold)).lineLimit(1)
-                            Spacer()
-                            Text(item.firstSeen, style: .relative).font(.caption).foregroundStyle(.secondary)
-                        }
-                        if !item.text.isEmpty {
-                            Text(item.text).font(.callout).foregroundStyle(.secondary).lineLimit(4)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                // Notification platters are Liquid Glass, like Notification Center.
-                .glassBackground(in: RoundedRectangle(cornerRadius: 18, style: .continuous), interactive: true)
+                NotificationPlatter(item: item) { model.openPhoneApp(package) }
+                    .transition(.opacity)
             }
         }
-        .task(id: package) {
-            if let cached = model.appIcons.cached(package) { icon = cached; return }
-            guard let apks = model.apps.apkPaths[package] else { return }
-            icon = await model.appIcons.icon(package: package, serial: device.serial, apks: apks)
+        .padding(14)
+        .card()
+        .animation(.move, value: items.map(\.id))
+    }
+}
+
+private struct NotificationPlatter: View {
+    let item: PhoneNotification
+    let open: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(item.title).font(.system(size: 13.5, weight: .medium)).lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text(MessageDates.short(item.firstSeen)).font(.system(size: 11.5)).foregroundStyle(Style.secondary).fixedSize()
+                }
+                if !item.text.isEmpty {
+                    Text(item.text).font(.system(size: 13)).foregroundStyle(Style.secondary).lineLimit(5)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(hovering ? Style.pill : Style.soft, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(PressStyle())
+        .onHover { hovering = $0 }
+        .animation(.spring(response: 0.28, dampingFraction: 0.7), value: hovering)
+        .help("Open on your Mac")
     }
 }
