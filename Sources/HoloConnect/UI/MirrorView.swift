@@ -40,6 +40,7 @@ struct MirrorView: View {
         .task(id: device.id) {
             if let adb = model.adb { model.apps.load(device, adb: adb) } // icons for the App Window card
             if model.phoneScreen == nil { await model.refreshPhoneScreen() }
+            if let adb = model.adb, model.insights.current.apps.isEmpty { await model.insights.watch(device, adb: adb) } // today's apps
         }
     }
 

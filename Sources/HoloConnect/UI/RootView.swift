@@ -25,6 +25,7 @@ struct RootView: View {
         }
         .foregroundStyle(Style.black)
         .tint(Style.black)
+        .redacted(reason: Preferences.hidesPersonal ? .privacy : [])
         .background(WindowChrome())
         .background(LayoutProbe())
         .quickLookPreview($model.previewURL)

@@ -23,6 +23,7 @@ struct FilesView: View {
 
     private var items: [RemoteFile] {
         var list = browser.visibleItems
+        if Preferences.hidesPersonal { list = list.filter { $0.isDirectory && !$0.name.contains(".") } }
         if !search.isEmpty {
             list = list.filter { $0.name.localizedCaseInsensitiveContains(search) }
         }

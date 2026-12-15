@@ -447,9 +447,9 @@ struct PersonRow<Picture: View>: View {
         HStack(spacing: 13) {
             picture
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.system(size: 13.5, weight: .medium)).lineLimit(1).monospacedDigit()
+                Text(name).font(.system(size: 13.5, weight: .medium)).lineLimit(1).monospacedDigit().privacySensitive()
                     .foregroundStyle(alert ? Style.red : Style.black)
-                Text(detail).font(.system(size: 12)).foregroundStyle(Style.secondary).lineLimit(1)
+                Text(detail).font(.system(size: 12)).foregroundStyle(Style.secondary).lineLimit(1).privacySensitive()
             }
             Spacer(minLength: 8)
             if let date {

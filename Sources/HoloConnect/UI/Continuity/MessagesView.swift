@@ -130,14 +130,14 @@ struct ConversationRow: View {
                 ContactAvatar(name: conversation.title, size: 42)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(conversation.title).font(.system(size: 13.5, weight: .medium)).lineLimit(1)
+                        Text(conversation.title).font(.system(size: 13.5, weight: .medium)).lineLimit(1).privacySensitive()
                         Spacer(minLength: 4)
                         if let date = conversation.last?.date {
                             Text(MessageDates.short(date)).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize()
                         }
                     }
                     HStack(alignment: .top, spacing: 6) {
-                        Text(conversation.last?.body ?? "")
+                        Text(conversation.last?.body ?? "").privacySensitive()
                             .font(.system(size: 12.5))
                             .foregroundStyle(Style.secondary)
                             .lineLimit(2)
@@ -174,9 +174,9 @@ struct ThreadView: View {
             HStack(spacing: 12) {
                 ContactAvatar(name: conversation.title, size: 40)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(conversation.title).heading(18)
+                    Text(conversation.title).heading(18).privacySensitive()
                     if conversation.name != nil {
-                        Text(conversation.address).font(.caption).foregroundStyle(.secondary)
+                        Text(conversation.address).font(.caption).foregroundStyle(.secondary).privacySensitive()
                     }
                 }
                 Spacer()
@@ -264,7 +264,7 @@ struct MessageBubble: View {
     var body: some View {
         HStack {
             if !message.isIncoming { Spacer(minLength: 60) }
-            Text(message.body)
+            Text(message.body).privacySensitive()
                 .textSelection(.enabled)
                 .font(.system(size: 13))
                 .padding(.horizontal, 14)

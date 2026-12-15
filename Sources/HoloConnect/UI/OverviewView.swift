@@ -262,7 +262,9 @@ struct OverviewView: View {
             Spacer(minLength: 10)
             HStack(spacing: 10) {
                 HStack(spacing: -9) {
-                    ForEach(Array(insights.apps.prefix(4).enumerated()), id: \.element.id) { index, app in
+                    // With personal details hidden, the order doesn't give away which is used most.
+                    let shown = Preferences.hidesPersonal ? insights.apps.prefix(4).sorted { $0.package < $1.package } : Array(insights.apps.prefix(4))
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { index, app in
                         PackageIcon(package: app.package, device: device, size: 32)
                             .padding(2)
                             .background(Style.mint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -275,6 +277,7 @@ struct OverviewView: View {
                         Text(appName(first.package)).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
                         Text(Self.spoken(first.seconds)).font(.system(size: 11.5)).opacity(0.6).monospacedDigit()
                     }
+                    .privacySensitive()
                 }
                 Spacer(minLength: 0)
             }
@@ -473,11 +476,11 @@ struct EventRow<Picture: View>: View {
                 picture
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(title).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
+                        Text(title).font(.system(size: 12.5, weight: .medium)).lineLimit(1).privacySensitive()
                         Spacer(minLength: 2)
                         Text(MessageDates.short(date)).font(.system(size: 10.5)).foregroundStyle(Style.secondary).lineLimit(1).fixedSize()
                     }
-                    Text(text.replacingOccurrences(of: "\n", with: " ")).font(.system(size: 11.5)).foregroundStyle(Style.secondary).lineLimit(1)
+                    Text(text.replacingOccurrences(of: "\n", with: " ")).font(.system(size: 11.5)).foregroundStyle(Style.secondary).lineLimit(1).privacySensitive()
                 }
             }
             .padding(.horizontal, 11)

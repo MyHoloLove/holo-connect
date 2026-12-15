@@ -138,12 +138,12 @@ private struct NotificationPlatter: View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(item.title).font(.system(size: 13.5, weight: .medium)).lineLimit(1)
+                    Text(item.title).font(.system(size: 13.5, weight: .medium)).lineLimit(1).privacySensitive()
                     Spacer(minLength: 8)
                     Text(MessageDates.short(item.firstSeen)).font(.system(size: 11.5)).foregroundStyle(Style.secondary).fixedSize()
                 }
                 if !item.text.isEmpty {
-                    Text(item.text).font(.system(size: 13)).foregroundStyle(Style.secondary).lineLimit(5)
+                    Text(item.text).font(.system(size: 13)).foregroundStyle(Style.secondary).lineLimit(5).privacySensitive()
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }

@@ -230,7 +230,7 @@ struct ContactAvatar: View {
             .frame(width: size, height: size)
             .overlay {
                 if let initials = Self.initials(name) {
-                    Text(initials).font(.system(size: size * 0.36, weight: .medium))
+                    Text(initials).font(.system(size: size * 0.36, weight: .medium)).privacySensitive()
                 } else {
                     Image(systemName: "person").font(.system(size: size * 0.38, weight: .medium))
                 }

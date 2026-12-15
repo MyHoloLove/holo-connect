@@ -11,6 +11,10 @@ struct Toast: Identifiable, Equatable {
 }
 
 enum Preferences {
+    /// Diagnostics, for pictures of a real phone: `-hidePersonal YES` masks names, numbers and
+    /// messages, and leaves the person's own files out of Files.
+    static var hidesPersonal: Bool { UserDefaults.standard.bool(forKey: "hidePersonal") }
+
     static var downloadFolder: URL {
         if let path = UserDefaults.standard.string(forKey: "downloadFolder"), !path.isEmpty {
             return URL(fileURLWithPath: path, isDirectory: true)
@@ -129,6 +133,7 @@ final class AppModel {
         case "apps": select(.apps)
         case "photos": select(.photos)
         case "files": select(.location(.downloads))
+        case "storage": select(.location(.internalStorage))
         case "wireless": select(.wireless)
         case "messages": select(.messages)
         case "calls": select(.calls)

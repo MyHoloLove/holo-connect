@@ -7,7 +7,7 @@ struct AppsView: View {
     let device: Device
 
     @AppStorage("apps.showSystem") private var showSystem = false
-    @State private var search = ""
+    @State private var search = UserDefaults.standard.string(forKey: "startSearch") ?? ""
     @State private var selectedID: String?
     @State private var pendingUninstall: AndroidApp?
     @State private var isDropTargeted = false

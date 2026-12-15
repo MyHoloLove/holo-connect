@@ -15,17 +15,24 @@ answer calls, send messages and share your clipboard. A native macOS app that fe
 
 <p align="center">
   <img src="docs/screenshots/overview.png" alt="holo.connect overview" width="860">
+  <br>
+  <sub>All pictures are from a real phone, with personal details masked.</sub>
 </p>
 
 ## Features
 
 ### See and control your phone
+
+<img src="docs/screenshots/mirror.png" alt="A phone mirrored in a holo.connect window" width="165" align="right">
+
 - **Screen mirroring inside holo.connect**, in a phone-shaped window like iPhone Mirroring: hardware-decoded video, low latency, the phone's sound on your Mac.
 - **Natural controls.** Click to tap, hold to long-press, drag to swipe, two-finger swipe to scroll and fling, pinch to zoom, two-finger double-tap to zoom in.
 - **Type with your Mac keyboard**, with Mac shortcuts (⌘C/⌘V, ⌘A, ⌘Z, ⌥←/→ by word, ⌘←/→ to line ends, ⌘⌫).
 - **App windows.** Open any Android app in its own Mac window.
 - **Desktop Mode.** A large landscape Android desktop with holo.connect’s own app grid and Dock. Apps open as **resizable freeform windows**, and **full screen** (⌃⌘F) resizes the Android display to fit your Mac's screen exactly.
 - **Camera.** View your phone's camera live.
+
+<br clear="right">
 
 ### Phone Link–style continuity
 - **Calls.** An incoming-call alert with Answer and Decline, a dial pad, recents and contacts. **Talk on calls with your Mac's microphone and speakers**, with echo cancellation (Android 13+). Outgoing calls show **Calling…** then **Ringing…**, and the call time starts when they answer. Mute, or move a call between your Mac and your phone, from the call alert.
@@ -133,7 +140,7 @@ git clone https://github.com/MyHoloLove/holo-connect.git
 cd holo-connect && scripts/build.sh release --open
 ```
 
-`scripts/make-dmg.sh` builds the DMG into `build/` (`UNIVERSAL=1` for Apple silicon + Intel). To preview the UI without a phone, run `open build/holo.connect.app --args -demo YES`.
+`scripts/make-dmg.sh` builds the DMG into `build/` (`UNIVERSAL=1` for Apple silicon + Intel). To preview the UI without a phone, run `open build/holo.connect.app --args -demo YES`. To take pictures of a real one, add `-hidePersonal YES`: it masks names, numbers, messages and notifications.
 
 The phone-side call audio helper ships prebuilt as `Resources/holo-call-audio.jar`. After changing [`android/call-audio`](android/call-audio), rebuild it with `scripts/build-call-helper.sh` (needs a JDK 17+ and the Android SDK's `d8` and a platform `android.jar`).
 
