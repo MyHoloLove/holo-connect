@@ -143,7 +143,7 @@ Every push to `main` runs [`.github/workflows/release.yml`](.github/workflows/re
 
 Local builds are versioned `1.0` and count as development builds. They show a **DEV** badge in the Dock, and don't check for updates automatically, but **Check for Updates…** works. Next to a copy that's already open, a second copy leaves Bluetooth, the clipboard and alerts to the first, and takes over when it quits. To try the updater on a copy, without touching your installed app, run `open -n <copy>.app --args -demo YES -updateSelfTest prompt`, or `install` to update it without asking.
 
-The app icon is `Resources/AppIcon.icon`, which opens in Apple's Icon Composer. macOS 26 and later draw its layers as glass, including in the dark, clear and tinted styles. After changing it, run `scripts/make-icon.sh` (Xcode 26 or later) to rebuild the files the app ships with.
+The app icon is `Resources/AppIcon.icon`, which opens in Apple's Icon Composer. It's flat by design; macOS 26 and later make its dark, clear and tinted styles from the layers. After changing it, run `scripts/make-icon.sh` (Xcode 26 or later) to rebuild the files the app ships with.
 
 ### Project layout
 

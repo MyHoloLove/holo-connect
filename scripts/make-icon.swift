@@ -54,37 +54,18 @@ func render(_ px: Int) -> CGImage {
     let ctx = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     ctx.interpolationQuality = .high
-    // Work in y-down units of the 1024 design grid. (Shadow offsets stay in y-up pixels.)
+    // Work in y-down units of the 1024 design grid.
     ctx.translateBy(x: 0, y: s)
     ctx.scaleBy(x: s / 1024, y: -s / 1024)
-    let unit = s / 1024
 
-    func fill(_ path: CGPath, _ top: UInt32, _ bottom: UInt32) {
-        let box = path.boundingBox
-        ctx.saveGState()
+    func fill(_ path: CGPath, _ hex: UInt32) {
         ctx.addPath(path)
-        ctx.clip()
-        ctx.drawLinearGradient(CGGradient(colorsSpace: space, colors: [color(top), color(bottom)] as CFArray, locations: [0, 1])!,
-                               start: CGPoint(x: box.midX, y: box.minY), end: CGPoint(x: box.midX, y: box.maxY), options: [])
-        ctx.restoreGState()
-    }
-    func shadow(_ path: CGPath, drop: CGFloat, blur: CGFloat, _ shade: CGColor) {
-        ctx.saveGState()
-        ctx.setShadow(offset: CGSize(width: 0, height: -drop * unit), blur: blur * unit, color: shade)
-        ctx.addPath(path)
-        ctx.setFillColor(color(0x0B0D13))
+        ctx.setFillColor(color(hex))
         ctx.fillPath()
-        ctx.restoreGState()
     }
 
-    let body = CGRect(x: 100, y: 96, width: 824, height: 824)
-    let shape = squircle(in: body)
-    shadow(shape, drop: 14, blur: 28, color(0x0B0D13, 0.32))
-    fill(shape, 0x242833, 0x0A0B10)
-
-    ctx.saveGState()
-    ctx.addPath(shape)
-    ctx.clip()
+    // Completely flat: solid shapes, no shadows, gradients or highlights.
+    fill(squircle(in: CGRect(x: 100, y: 96, width: 824, height: 824)), 0x0B0D13)
 
     // At the smallest sizes the mark is a little larger and loses its fine detail.
     let small = px <= 32
@@ -93,31 +74,11 @@ func render(_ px: Int) -> CGImage {
         ctx.scaleBy(x: 1.12, y: 1.12)
         ctx.translateBy(x: -512, y: -508)
     }
-    if !small {
-        for path in [macPath, circlePath, phonePath] { shadow(path, drop: 18, blur: 36, color(0x000000, 0.45)) }
-    }
-    fill(circlePath, 0xD9EEE3, 0xB9D8C8)
-    fill(macPath, 0xE6EBF8, 0xC9D2E9)
-    fill(phonePath, 0xFFFFFF, 0xEDF0F7)
-    fill(sharedPath, 0xEDFC94, 0xD8EE66)
-    if !small {
-        ctx.addEllipse(in: camera)
-        ctx.setFillColor(color(0x12141B))
-        ctx.fillPath()
-    }
-    ctx.restoreGState()
-
-    // A fine lit edge, so the icon keeps its shape on a dark Dock.
-    ctx.saveGState()
-    ctx.addPath(shape)
-    ctx.clip()
-    ctx.addPath(shape)
-    ctx.setLineWidth(6)
-    ctx.replacePathWithStrokedPath()
-    ctx.clip()
-    ctx.drawLinearGradient(CGGradient(colorsSpace: space, colors: [color(0xFFFFFF, 0.34), color(0xFFFFFF, 0.06)] as CFArray, locations: [0, 1])!,
-                           start: CGPoint(x: 512, y: body.minY), end: CGPoint(x: 512, y: body.maxY), options: [])
-    ctx.restoreGState()
+    fill(circlePath, 0xCBE3D7)
+    fill(macPath, 0xDCE2F1)
+    fill(phonePath, 0xFFFFFF)
+    fill(sharedPath, 0xE4F77E)
+    if !small { fill(CGPath(ellipseIn: camera, transform: nil), 0x0B0D13) }
 
     return ctx.makeImage()!
 }
