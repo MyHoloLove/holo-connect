@@ -155,14 +155,11 @@ struct WirelessView: View {
         return VStack(alignment: .leading, spacing: 14) {
             CardHeader(title: "Your phones", subtitle: "They connect by themselves when they’re on this Wi‑Fi or plugged in.").padding(.leading, 8)
             SavedPhonesList()
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Stay reachable").font(.system(size: 13, weight: .medium))
-                    Text("Android turns Wireless debugging off when the phone leaves Wi‑Fi. This turns it back on when it returns.")
-                        .font(.system(size: 12)).foregroundStyle(Style.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 12)
-                Toggle("Stay reachable", isOn: $keeper.staysReachable).toggleStyle(SwitchStyle())
+            VStack(spacing: 14) {
+                SettingRow(title: "Stay reachable", isOn: $keeper.staysReachable,
+                           text: "Android turns Wireless debugging off when the phone leaves Wi‑Fi. This turns it back on when it returns.")
+                SettingRow(title: "Over its hotspot", isOn: $keeper.overHotspot,
+                           text: "Also connect when this Mac is on the phone’s own hotspot. The phone keeps Android’s older debugging port open until it restarts, on every network it joins. Only computers it trusts get in, but that port isn’t encrypted.")
             }
             .padding(.horizontal, 8)
         }
@@ -239,6 +236,24 @@ struct StepLine: View {
                 .frame(width: 20, height: 20)
                 .background(Circle().fill(Style.black))
             Text(text).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// A setting with what it does underneath, and its switch.
+private struct SettingRow: View {
+    let title: String
+    @Binding var isOn: Bool
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 13, weight: .medium))
+                Text(text).font(.system(size: 12)).foregroundStyle(Style.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 12)
+            Toggle(title, isOn: $isOn).toggleStyle(SwitchStyle())
         }
     }
 }

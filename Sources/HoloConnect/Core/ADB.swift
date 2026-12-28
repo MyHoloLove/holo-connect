@@ -311,4 +311,22 @@ struct ADB: Sendable {
         let r = try await run(["-s", serial, "tcpip", String(port)], timeout: 20)
         if !r.ok { throw ShellError.failed(r.message) }
     }
+
+    /// Closes the phone's older adb port again (`adb usb`).
+    func usbOnly(_ serial: String) async throws {
+        let r = try await run(["-s", serial, "usb"], timeout: 20)
+        if !r.ok { throw ShellError.failed(r.message) }
+    }
+
+    /// The network ports adb listens on, on the phone, and which start of the phone this is.
+    func listening(_ serial: String) async -> (boot: String, ports: [UInt16])? {
+        let script = """
+        cat /proc/sys/kernel/random/boot_id; \
+        cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | awk '$4=="0A" && $8==2000 {n=split($2,a,":"); print "hex " a[n]}'
+        """
+        guard let out = try? await shell(serial, script, timeout: 10) else { return nil }
+        let lines = out.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard let boot = lines.first, boot.count >= 32 else { return nil }
+        return (boot, lines.compactMap { $0.firstMatch(#"^hex ([0-9A-Fa-f]+)"#)?.first.flatMap { UInt16($0, radix: 16) } })
+    }
 }

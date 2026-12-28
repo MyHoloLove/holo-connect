@@ -54,7 +54,7 @@ struct SavedPhoneRow: View {
                 if isShown { Tag(symbol: "checkmark", text: "Showing", tone: .lime) } else {
                     Button("Show") { model.devices.selectedID = phone.id; onSelect() }.buttonStyle(CapsuleStyle())
                 }
-            case .paused, .searching, .locating, .debuggingOff:
+            case .paused, .searching, .locating, .debuggingOff, .hotspotClosed:
                 Button(status == .paused ? "Connect" : "Try Now") { model.keeper.connect(phone) }.buttonStyle(CapsuleStyle())
             case .needsPairing:
                 Button("Pair Again") { model.select(.wireless); onSelect() }.buttonStyle(CapsuleStyle(tone: .black))
@@ -84,7 +84,7 @@ struct SavedPhoneRow: View {
     private var color: Color {
         switch status {
         case .connected: Style.green
-        case .debuggingOff, .needsPairing: Style.orange
+        case .debuggingOff, .needsPairing, .hotspotClosed: Style.orange
         default: Style.secondary
         }
     }
@@ -99,6 +99,7 @@ struct SavedPhoneRow: View {
         case .locating: return "It’s on your Wi‑Fi. Finding its connection…"
         case .debuggingOff: return "On your Wi‑Fi, but Wireless debugging is off"
         case .needsPairing: return "It no longer accepts this Mac"
+        case .hotspotClosed: return model.keeper.overHotspot ? "On its hotspot? Plug it in once to connect" : "On its hotspot? Turn on “Over its hotspot”"
         case .paused: return phone.connectsAutomatically ? "Disconnected" : "Doesn’t connect automatically"
         }
     }

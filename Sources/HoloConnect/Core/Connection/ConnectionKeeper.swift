@@ -16,6 +16,8 @@ import Observation
 /// - Plugging a phone in also gets its Wi‑Fi connection ready, so the cable can come out.
 /// - Android turns Wireless debugging off whenever the phone leaves Wi‑Fi. While connected, a tiny
 ///   watcher on the phone turns it back on when that happens.
+/// - On the phone's own hotspot, where Wireless debugging can't work, the phone is the Mac's
+///   router: if you allow it, the phone keeps Android's older adb port open, and it's reached there.
 @MainActor @Observable
 final class ConnectionKeeper {
     enum Status: Equatable {
@@ -28,6 +30,8 @@ final class ConnectionKeeper {
         case debuggingOff
         /// It no longer accepts this Mac.
         case needsPairing
+        /// This Mac is on an Android phone's hotspot, and that phone's adb port is closed.
+        case hotspotClosed
         /// Not looking: automatic connection is off, or you disconnected it.
         case paused
     }
@@ -43,6 +47,17 @@ final class ConnectionKeeper {
             UserDefaults.standard.set(staysReachable, forKey: "phones.staysReachable")
             watched.removeAll()
             if let adb { for device in devices?.devices ?? [] { tend(device, adb) } }
+        }
+    }
+
+    /// Also reach the phone when this Mac is on its own hotspot. That needs Android's older adb port,
+    /// which then stays open, on every network the phone joins, until the phone restarts.
+    var overHotspot = UserDefaults.standard.bool(forKey: "phones.overHotspot") {
+        didSet {
+            UserDefaults.standard.set(overHotspot, forKey: "phones.overHotspot")
+            portTried.removeAll()
+            for device in devices?.devices ?? [] { portCheckAfter[device.id] = .distantPast }
+            lookNow()
         }
     }
 
@@ -70,6 +85,15 @@ final class ConnectionKeeper {
     @ObservationIgnored private var sweepAfter: [String: Date] = [:]
     @ObservationIgnored private var sweepWait: [String: Double] = [:]
     @ObservationIgnored private var stirAfter: [String: Date] = [:]
+    /// This Mac's router, when it's a phone sharing its connection.
+    @ObservationIgnored private var hotspot: String?
+    /// …and that phone says it's an Android phone.
+    @ObservationIgnored private var isAndroidHotspot = false
+    @ObservationIgnored private var router: String?
+    /// When each connected phone's adb port is looked at next, and the phone start it was last
+    /// opened or closed in (so it's done at most once a start).
+    @ObservationIgnored private var portCheckAfter: [String: Date] = [:]
+    @ObservationIgnored private var portTried: [String: String] = [:]
 
     // MARK: Lifecycle
 
@@ -85,8 +109,13 @@ final class ConnectionKeeper {
         }
         finder.start()
         path.pathUpdateHandler = { [weak self] path in
-            let now = path.status == .satisfied ? path.availableInterfaces.map(\.name).joined(separator: ",") + "\(path.gateways)" : "none"
-            MainActor.assumeIsolated { self?.networkChanged(now) }
+            let up = path.status == .satisfied
+            let now = up ? path.availableInterfaces.map(\.name).joined(separator: ",") + "\(path.gateways)" : "none"
+            let gateway = up ? Self.ipv4(path.gateways) : nil, interface = path.availableInterfaces.first?.name, expensive = path.isExpensive
+            MainActor.assumeIsolated {
+                self?.networkChanged(now)
+                self?.routerChanged(gateway, interface, expensive)
+            }
         }
         path.start(queue: .main)
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -131,7 +160,41 @@ final class ConnectionKeeper {
         guard let network, network != now else { return }
         ConnectionLog.note("the Mac's network changed")
         finder.restart()
+        // Plugged-in phones get a Wi‑Fi connection on the new network.
+        prepareAfter.removeAll()
         lookNow()
+    }
+
+    /// Works out whether the Mac's router is a phone sharing its connection: macOS treats such a
+    /// network as expensive, and Android's hotspot says it's a phone when handing out addresses.
+    private func routerChanged(_ gateway: String?, _ interface: String?, _ expensive: Bool) {
+        let now = "\(gateway ?? "-") \(interface ?? "-") \(expensive)"
+        guard now != router else { return }
+        router = now
+        Task {
+            var android = false
+            if gateway != nil, let interface { android = await Self.isAndroidHotspot(interface) }
+            guard router == now else { return }
+            let was = hotspot
+            isAndroidHotspot = android
+            hotspot = android || expensive ? gateway : nil
+            guard hotspot != was else { return }
+            ConnectionLog.note(hotspot == nil ? "the Mac isn't on a phone's hotspot" : "the Mac is on \(android ? "an Android phone's" : "a phone's") hotspot")
+            lookNow()
+        }
+    }
+
+    nonisolated private static func ipv4(_ endpoints: [NWEndpoint]) -> String? {
+        for case .hostPort(.ipv4(let address), _) in endpoints {
+            return address.rawValue.map(String.init).joined(separator: ".")
+        }
+        return nil
+    }
+
+    /// Android's hotspot marks itself "ANDROID_METERED" in the address it hands out.
+    nonisolated private static func isAndroidHotspot(_ interface: String) async -> Bool {
+        guard let out = try? await Shell.run("/usr/sbin/ipconfig", ["getpacket", interface], timeout: 3).out else { return false }
+        return out.contains("ANDROID_METERED") || out.lowercased().filter(\.isHexDigit).contains("414e44524f49445f4d455445524544")
     }
 
     // MARK: Saved phones
@@ -155,10 +218,12 @@ final class ConnectionKeeper {
         var phone = phones.first { $0.id == device.id } ?? KnownPhone(id: device.id, info: device.info, lastConnected: Date())
         phone.info = device.info
         phone.lastConnected = Date()
-        if let wifi = device.connections.first(where: { $0.kind == .wifi })?.serial, let (host, port) = Self.split(wifi) {
-            phone.address = host
-            phone.port = port
-        } else if let ip = device.info.wifiIP {
+        // Where it is on Wi‑Fi. Its hotspot and older port are found again by themselves.
+        let wifi = device.connections.filter { $0.kind == .wifi }.compactMap { Self.split($0.serial) }
+        if let (host, port) = wifi.first(where: { $0.1 != Self.hotspotPort }) ?? wifi.first {
+            if host != hotspot { phone.address = host }
+            if port != Self.hotspotPort || phone.port == nil { phone.port = port }
+        } else if let ip = device.info.wifiIP, ip != hotspot {
             phone.address = ip
         }
         store(phone)
@@ -231,9 +296,22 @@ final class ConnectionKeeper {
             set(.connected, phone.id)
             if let wifi = device.connections.first(where: { $0.kind == .wifi }) { await check(phone, wifi.serial, adb) } else { tend(device, adb) }
             if !device.isUSB { await wakeCable(device, adb) }
+            await keepPort(device, adb)
             return
         }
         if !asked, dismissed.contains(phone.id) || !phone.connectsAutomatically { set(.paused, phone.id); return }
+
+        // On a phone's own hotspot, that phone is the Mac's router, so it's tried there first.
+        var hotspotClosed = false
+        if let host = hotspot {
+            for port in Self.ordered([phone.port, Self.hotspotPort]) {
+                switch await Probe.check(host, port) {
+                case .open: if await Self.speaksADB(host, port), await join(phone, host, port, adb, devices) { return }
+                case .refused: if port == Self.hotspotPort, isAndroidHotspot { hotspotClosed = true }
+                case .silent: break
+                }
+            }
+        }
 
         // Where it says it is, then where it was.
         var answered = false
@@ -243,7 +321,7 @@ final class ConnectionKeeper {
             if reply.answer == .refused { answered = true }
         }
         if let host = phone.address {
-            for port in Set([phone.port, 5555].compactMap { $0 }) {
+            for port in [phone.port ?? Self.hotspotPort] {
                 switch await Probe.check(host, port) {
                 case .open: if await join(phone, host, port, adb, devices) { return }; answered = true
                 case .refused: answered = true
@@ -275,12 +353,16 @@ final class ConnectionKeeper {
             if let port {
                 ConnectionLog.note("\(phone.name): found it at \(host):\(port)")
                 if await join(phone, host, port, adb, devices) { return }
+            } else if await Probe.check(host, Self.hotspotPort) == .open, await join(phone, host, Self.hotspotPort, adb, devices) {
+                return
             } else {
                 set(.debuggingOff, phone.id)
                 ConnectionLog.note("\(phone.name) is on the network, but Wireless debugging is off")
             }
             return
         }
+
+        if hotspotClosed { set(.hotspotClosed, phone.id); return }
 
         // A phone's Wi‑Fi dozes, so one silence says little.
         misses[phone.id, default: 0] += 1
@@ -293,7 +375,7 @@ final class ConnectionKeeper {
     private func locate(_ phone: KnownPhone) async -> String? {
         guard let mac = phone.mac else { return nil }
         if let host = await Neighbors.address(of: mac) { return host }
-        guard let last = phone.address, stirAfter[phone.id] ?? .distantPast < Date() else { return nil }
+        guard hotspot == nil, let last = phone.address, stirAfter[phone.id] ?? .distantPast < Date() else { return nil }
         stirAfter[phone.id] = Date().addingTimeInterval(eagerUntil > Date() ? 10 : 30)
         await Neighbors.stir(around: last)
         return await Neighbors.address(of: mac)
@@ -385,7 +467,8 @@ final class ConnectionKeeper {
     }
 
     private func prepare(_ device: Device, _ adb: ADB) async {
-        guard let place = await adb.wirelessDebugging(device.serial) else {
+        if await addHotspot(device, adb) { prepareAfter[device.id] = .distantFuture; return }
+        guard let place = await adb.wirelessDebugging(device.serial), place.address != hotspot else {
             ConnectionLog.note("\(device.name): no Wi‑Fi connection to get ready")
             return
         }
@@ -393,7 +476,7 @@ final class ConnectionKeeper {
         phone.address = place.address
         phone.mac = place.mac ?? phone.mac
         store(phone)
-        let host = place.address, ports = place.ports
+        let host = place.address, ports = place.ports.filter { $0 != Self.hotspotPort }
         let port = await Task.detached { ports.first { PortFinder.isADB(host, $0) } }.value
         guard let port else {
             ConnectionLog.note("\(device.name): this Mac can't reach it over Wi‑Fi (a different network?)")
@@ -420,6 +503,89 @@ final class ConnectionKeeper {
         phone.mac = mac
         store(phone)
     }
+
+    // MARK: Over the phone's hotspot
+
+    /// Android's older adb port. Unlike Wireless debugging, it also works on the phone's own hotspot.
+    static let hotspotPort: UInt16 = 5555
+
+    /// Opens the phone's older adb port when you want to reach it over its hotspot, and closes it
+    /// again (only if it was opened here) when you don't. Either restarts adb on the phone, which
+    /// drops its connections for a moment, so it's done while nothing is using the phone, and at
+    /// most once each time the phone starts.
+    private func keepPort(_ device: Device, _ adb: ADB) async {
+        guard device.info.sdk > 0, overHotspot || Self.opened[device.id] != nil else { return }
+        // Not straight away: a phone that has just arrived is still being got ready.
+        guard let after = portCheckAfter[device.id] else { portCheckAfter[device.id] = Date().addingTimeInterval(15); return }
+        guard after < Date() else { return }
+        portCheckAfter[device.id] = Date().addingTimeInterval(60)
+        guard let state = await adb.listening(device.serial) else { return }
+        var opened = Self.opened
+        let isOpen = state.ports.contains(Self.hotspotPort), isOurs = opened[device.id] == state.boot
+        let wanted = overHotspot && phones.first(where: { $0.id == device.id })?.connectsAutomatically == true
+        if !isOpen, opened[device.id] != nil { opened[device.id] = nil; Self.opened = opened }
+        // Left alone: already right, opened by someone else, or it didn't stay open last time.
+        guard wanted != isOpen, wanted || isOurs, portTried[device.id] != state.boot else { return }
+        guard devices?.isBusy() != true else { portCheckAfter[device.id] = Date().addingTimeInterval(20); return }
+        portTried[device.id] = state.boot
+        do {
+            if wanted { try await adb.enableTCPIP(device.serial, port: Int(Self.hotspotPort)) } else { try await adb.usbOnly(device.serial) }
+        } catch {
+            ConnectionLog.note("\(device.name): couldn't \(wanted ? "open" : "close") its hotspot port: \(error.localizedDescription)")
+            return
+        }
+        opened[device.id] = wanted ? state.boot : nil
+        Self.opened = opened
+        ConnectionLog.note("\(device.name): \(wanted ? "opened" : "closed") its hotspot port, adb on the phone is restarting")
+        // It's back within a few seconds.
+        for _ in 0..<8 {
+            try? await Task.sleep(for: .milliseconds(700))
+            await devices?.pollNow()
+            if let back = devices?.devices.first(where: { $0.id == device.id }) {
+                if wanted { _ = await addHotspot(back, adb) }
+                break
+            }
+        }
+        lookNow()
+    }
+
+    /// The phone start in which each phone's port was opened here, so only those are closed again.
+    private static var opened: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: "phones.hotspotOpened") as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "phones.hotspotOpened") }
+    }
+
+    /// Also connects a plugged-in phone over the hotspot this Mac is on, if it's the one sharing it,
+    /// so the cable can come out.
+    private func addHotspot(_ device: Device, _ adb: ADB) async -> Bool {
+        guard let host = hotspot else { return false }
+        let serial = "\(host):\(Self.hotspotPort)"
+        if device.connections.contains(where: { $0.serial == serial }) { return true }
+        guard await Probe.check(host, Self.hotspotPort) == .open, await Self.speaksADB(host, Self.hotspotPort),
+              (try? await adb.connect(serial, timeout: 8)) != nil else { return false }
+        for _ in 0..<8 {
+            await devices?.pollNow()
+            if devices?.devices.first(where: { $0.id == device.id })?.connections.contains(where: { $0.serial == serial }) == true {
+                ConnectionLog.note("\(device.name): connected over its hotspot too")
+                return true
+            }
+            try? await Task.sleep(for: .milliseconds(400))
+        }
+        return false
+    }
+
+    /// Checks that it's adb listening, before adb is asked to connect (which takes long to fail).
+    private static func speaksADB(_ host: String, _ port: UInt16) async -> Bool {
+        await Task.detached { PortFinder.isADB(host, port) }.value
+    }
+
+    private static func ordered(_ ports: [UInt16?]) -> [UInt16] {
+        var list: [UInt16] = []
+        for case let port? in ports where !list.contains(port) { list.append(port) }
+        return list
+    }
+
+    // MARK: The watcher
 
     /// Android turns Wireless debugging off when the phone leaves Wi‑Fi. The watcher turns it back
     /// on when the phone rejoins, and only then, so turning it off by hand still works. It runs

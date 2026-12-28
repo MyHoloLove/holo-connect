@@ -142,6 +142,12 @@ struct ConnectPhoneView: View {
         if plugged == nil, !model.keeper.phones.isEmpty { lookingForSaved } else { firstPhone(plugged) }
     }
 
+    private var hotspotNote: String {
+        model.keeper.overHotspot
+            ? "This Mac is on a phone’s hotspot. Plug your phone in once, and from then on it connects over its hotspot too, until the phone restarts."
+            : "This Mac is on a phone’s hotspot. To connect over it, turn on “Over its hotspot” in Wireless."
+    }
+
     private var lookingForSaved: some View {
         let phones = model.keeper.phones
         let statuses = phones.map { model.keeper.status[$0.id] ?? .searching }
@@ -154,7 +160,8 @@ struct ConnectPhoneView: View {
                         .heading(34)
                         .contentTransition(.opacity)
                     Text(off.map { "\($0.name) is here, but its Wireless debugging is off. Plug it in for a moment and holo.connect turns it back on, or switch it on in Developer options." }
-                         ?? (statuses.contains(.locating) ? "It’s on your Wi‑Fi. This takes a few seconds." : "It connects by itself as soon as it’s on this Wi‑Fi or plugged in."))
+                         ?? (statuses.contains(.hotspotClosed) ? hotspotNote
+                             : statuses.contains(.locating) ? "It’s on your Wi‑Fi. This takes a few seconds." : "It connects by itself as soon as it’s on this Wi‑Fi or plugged in."))
                         .font(.system(size: 15))
                         .foregroundStyle(Style.secondary)
                         .multilineTextAlignment(.center)
